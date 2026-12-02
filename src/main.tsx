@@ -235,14 +235,15 @@ function App() {
   }
 
   const removeSession = (id: string) => {
-    if (sessions.length <= 1) return toast('Keep at least one session registered')
-    const s = sessions.find(x => x.id === id)!
+    const s = sessions.find(x => x.id === id)
+    if (!s) return
+
     if (!window.confirm(`Remove “${s.label}”? Its local conversations will be deleted.`)) return
     const rest = sessions.filter(x => x.id !== id)
     setSessions(rest)
     setMessages(m => { const { [id]: _, ...r } = m; return r })
     setHistory(h => { const { [id]: _, ...r } = h; return r })
-    if (activeId === id) setActiveId(rest[0].id)
+    if (activeId === id) { if (rest.length > 0) setActiveId(rest[0].id); else setView('sessions') }
     logEvent(`Removed session “${s.label}”`)
   }
 
