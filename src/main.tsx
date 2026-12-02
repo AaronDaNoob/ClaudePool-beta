@@ -61,11 +61,15 @@ function App() {
   const [events, setEvents] = useState<AppEvent[]>([{ id: 'e0', text: 'Bridge started and listening on localhost', time: nowTime() }])
   const [unread, setUnread] = useState(1)
   const [discovery, setDiscovery] = useState<Discovery>([])
-  const discoveryCount = discovery.reduce((total, item) => total + item.tabs.length, 0)
   useEffect(() => {
-    if (discoveryCount === 0) return
-    setSessions(current => current.map(session => session.status === 'offline' && session.availability === 'Add a Claude tab' ? { ...session, status: 'connected', active: 'Just now', availability: 'Ready', latency: '—' } : session))
-  }, [discoveryCount])
+    const detectedIds = new Set(discovery.flatMap(item => item.tabs.map(tab => tab.id)))
+    setSessions(current => current.map(session => {
+      const linked = session.tabIds?.some(tabKey => detectedIds.has(tabKey.split(':').slice(1).join(':')))
+      if (linked) return { ...session, status: 'connected', active: 'Just now', availability: 'Ready' }
+      if (session.tabIds?.length || session.availability === 'Ready' || session.status === 'connected') return { ...session, status: 'offline', availability: 'Add a Claude tab', latency: '—' }
+      return session
+    }))
+  }, [discovery])
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   useEffect(() => {
     const fetchUsage = async () => {
