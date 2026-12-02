@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, nativeImage, globalShortcut, ipcMain, shell, dialog } from 'electron'
+const { app, BrowserWindow, Menu, Tray, nativeImage, globalShortcut, ipcMain, shell, dialog } = require('electron') as typeof import('electron')
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -9,8 +9,8 @@ import { validatePort, validateId, validateText, validateProfileId, validateStat
 
 const dirname = typeof __dirname !== 'undefined' ? __dirname : ''
 
-let win: BrowserWindow | null = null
-let tray: Tray | null = null
+let win: InstanceType<typeof BrowserWindow> | null = null
+let tray: InstanceType<typeof Tray> | null = null
 let isQuitting = false
 let store: StoreInstance | null = null
 
@@ -54,14 +54,14 @@ function createWindow() {
     }
   })
 
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url }: { url: string }) => {
     if (url.startsWith('http://') || url.startsWith('https://')) {
       shell.openExternal(url)
     }
     return { action: 'deny' }
   })
 
-  win.webContents.on('will-navigate', (event, navigationUrl) => {
+  win.webContents.on('will-navigate', (event: Electron.Event, navigationUrl: string) => {
     const parsed = new URL(navigationUrl)
     if (parsed.protocol !== 'file:' && !navigationUrl.includes('127.0.0.1:5173')) {
       event.preventDefault()
@@ -70,7 +70,12 @@ function createWindow() {
   })
 
   win.once('ready-to-show', () => {
+    console.log('[ClaudePool] Window ready; showing application.')
     win?.show()
+    win?.focus()
+  })
+  win.webContents.on('render-process-gone', (_event: Electron.Event, details: Electron.RenderProcessGoneDetails) => {
+    console.error('[ClaudePool] Renderer process exited:', details)
   })
 
   const startUrl = process.env.VITE_DEV_SERVER_URL || process.env.ELECTRON_START_URL
@@ -80,7 +85,7 @@ function createWindow() {
     win.loadFile(path.join(dirname, '../dist-web/index.html'))
   }
 
-  win.on('close', (event) => {
+  win.on('close', (event: Electron.Event) => {
     if (!isQuitting) {
       try {
         const b = win?.getBounds()
