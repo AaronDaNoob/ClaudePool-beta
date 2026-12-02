@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Activity, ArrowUp, Bell, Bot, Check, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
-  MessageSquare, Moon, PanelLeftClose, Plus, Radio, RefreshCw, Search, Settings, ShieldCheck,
-  Sparkles, Square, Sun, Trash2, Users, Wifi, X, Zap,
+  ArrowUp, Bell, Check, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
+  MessageSquare, Moon, PanelLeftClose, Plus, Radio, RefreshCw, Search, Settings,
+  Square, Sun, Trash2, Users, X,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import 'highlight.js/styles/github-dark.css'
-import './styles.css'
 import './polish.css'
 
 /* ───────────────────────── types ───────────────────────── */
@@ -293,10 +292,10 @@ function App() {
     <div className="app-shell">
       <aside className={sidebar ? 'sidebar' : 'sidebar collapsed'}>
         <div className="brand">
-          <div className="brand-mark"><Sparkles size={16} /></div>
-          {sidebar && <><span>Claude<span className="brand-accent">Pool</span></span><span className="beta">BETA</span></>}
+          <div className="brand-mark" />
+          {sidebar && <><span>Claude<span className="brand-accent">Pool</span></span><span className="beta">beta</span></>}
         </div>
-        {sidebar && <div className="workspace-label">WORKSPACE <button onClick={() => setSidebar(false)} aria-label="Collapse sidebar"><PanelLeftClose size={14} /></button></div>}
+        {sidebar && <div className="workspace-label">Workspace <button onClick={() => setSidebar(false)} aria-label="Collapse sidebar"><PanelLeftClose size={14} /></button></div>}
         <nav>
           <NavItem icon={<MessageSquare size={17} />} label="Conversations" active={view === 'chat'} onClick={() => setView('chat')} show={sidebar} />
           <NavItem icon={<Users size={17} />} label="Sessions" active={view === 'sessions'} onClick={() => setView('sessions')} show={sidebar} />
@@ -304,20 +303,19 @@ function App() {
           {!sidebar && <NavItem icon={<Settings size={17} />} label="Settings" active={view === 'settings'} onClick={() => setView('settings')} show={false} />}
         </nav>
         {sidebar && <>
-          <div className="section-label">SESSIONS <button className="icon-btn" onClick={() => setModal('register')} aria-label="Register session"><Plus size={14} /></button></div>
+          <div className="section-label">Sessions <button className="icon-btn" onClick={() => setModal('register')} aria-label="Register session"><Plus size={14} /></button></div>
           <div className="session-list">
             {sessions.map(s => (
               <button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} key={s.id} onClick={() => selectSession(s.id)}>
-                <span className="status-dot" style={{ background: s.status === 'offline' ? '#5b626d' : s.color }} />
+                <span className={'status-dot ' + s.status} />
                 <span className="truncate">{s.label}</span>
-                {s.status === 'connected' && <span className="ping">●</span>}
               </button>
             ))}
           </div>
           <div className="sidebar-bottom">
             <button className={view === 'settings' ? 'on' : ''} onClick={() => setView('settings')}><Settings size={16} /> Settings</button>
             <button onClick={() => setModal('help')}><CircleHelp size={16} /> Help &amp; shortcuts <span className="shortcut">?</span></button>
-            <div className="profile-chip"><div className="avatar">JD</div><div><strong>Jordan Davis</strong><small>Local workspace</small></div></div>
+            
           </div>
         </>}
       </aside>
@@ -326,7 +324,7 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs">
             {!sidebar && <button className="icon-btn" onClick={() => setSidebar(true)} aria-label="Expand sidebar"><PanelLeftClose size={16} style={{ transform: 'scaleX(-1)' }} /></button>}
-            <span>Workspace</span><span>/</span><strong>{view === 'chat' ? 'Conversations' : view[0].toUpperCase() + view.slice(1)}</strong>
+            <strong>{view === 'chat' ? 'Conversations' : view[0].toUpperCase() + view.slice(1)}</strong>
           </div>
           <div className="top-actions">
             <button className="connection-pill" onClick={() => void scanBridge()} disabled={scanning}>
@@ -384,17 +382,16 @@ function NavItem({ icon, label, active, onClick, show }: { icon: React.ReactNode
   return <button className={'nav-item ' + (active ? 'active' : '')} onClick={onClick} title={label} aria-label={label}>{icon}{show && <span>{label}</span>}</button>
 }
 function Detail({ label, value }: { label: string; value: string }) { return <div className="detail"><span>{label}</span><strong>{value}</strong></div> }
-function Stat({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="stat"><span className="stat-icon">{icon}</span><div><span>{label}</span><strong>{value}</strong></div></div> }
+function Stat({ label, value }: { label: string; value: string }) { return <div className="stat"><span>{label}</span><strong>{value}</strong></div> }
 
 function MessageBubble({ message }: { message: Message }) {
   const [copied, setCopied] = useState(false)
   const copy = () => { void navigator.clipboard?.writeText(message.content); setCopied(true); setTimeout(() => setCopied(false), 1200) }
   return (
     <div className={'message ' + message.role}>
-      <div className="message-avatar">{message.role === 'assistant' ? <Bot size={15} /> : <span>JD</span>}</div>
       <div className="message-body">
         <div className="message-meta">
-          <strong>{message.role === 'assistant' ? 'Claude' : 'You'}</strong><span>{message.time}</span>
+          <span>{message.time}</span>
           <button className="copy-btn" onClick={copy} aria-label="Copy message">{copied ? <Check size={13} /> : <Copy size={13} />}</button>
         </div>
         <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{message.content}</ReactMarkdown></div>
@@ -433,10 +430,9 @@ function ChatView(p: Ctx & {
       <section className="conversation">
         <div className="conversation-head">
           <div className="head-text">
-            <div className="eyebrow">CONVERSATION</div>
+            
             <h1 className="truncate" title={title}>{title}</h1>
-            <p>Private to {active.label}</p>
-            <select className="session-select" value={active.id} onChange={e => p.selectSession(e.target.value, false)} aria-label="Active session">
+                        <select className="session-select" value={active.id} onChange={e => p.selectSession(e.target.value, false)} aria-label="Active session">
               {p.sessions.map(s => <option value={s.id} key={s.id}>{s.label}{s.status === 'offline' ? ' (offline)' : ''}</option>)}
             </select>
           </div>
@@ -456,9 +452,9 @@ function ChatView(p: Ctx & {
 
         <div className="message-scroller" ref={scroller}>
           {messages.length === 0
-            ? <div className="empty-state"><div className="empty-icon"><MessageSquare size={22} /></div><h2>Start a conversation</h2><p>{offline ? `${active.label} is offline. Pick another session above.` : `Send a message through ${active.label}.`}</p></div>
+            ? <div className="empty-state"><h2>Start a conversation</h2><p>{offline ? `${active.label} is offline. Pick another session above.` : `Send a message through ${active.label}.`}</p></div>
             : messages.map((m, i) => <MessageBubble key={i} message={m} />)}
-          {isGenerating && <div className="message assistant"><div className="message-avatar"><Bot size={15} /></div><div className="message-body"><div className="message-meta"><strong>Claude</strong><span>thinking…</span></div><div className="typing"><i /><i /><i /></div></div></div>}
+          {isGenerating && <div className="message assistant"><div className="message-body"><div className="typing"><i /><i /><i /></div></div></div>}
         </div>
 
         <div className="composer-wrap">
@@ -466,7 +462,7 @@ function ChatView(p: Ctx & {
             <textarea ref={area} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={onKey} disabled={offline}
               placeholder={offline ? `${active.label} is offline` : `Message ${active.label}…`} rows={1} aria-label="Message" />
             <div className="composer-footer">
-              <div className="composer-tools"><span className="model-label"><Bot size={14} /> Claude via browser</span></div>
+              <div className="composer-tools"><span className="model-label">Claude via browser</span></div>
               <div className="composer-right">
                 <span className="hint">{p.enterToSend ? 'Enter to send · Shift+Enter for newline' : 'Ctrl+Enter to send'}</span>
                 {isGenerating
@@ -475,32 +471,31 @@ function ChatView(p: Ctx & {
               </div>
             </div>
           </div>
-          <div className="composer-note"><ShieldCheck size={13} /> Requests stay in your selected browser session</div>
+          <div className="composer-note">Requests stay in your selected browser session</div>
         </div>
       </section>
 
       <aside className="context-panel">
-        <div className="context-title"><span>ACTIVE SESSION</span></div>
+        <div className="context-title"><span>Active session</span></div>
         <div className="active-card">
-          <div className="session-icon" style={{ background: active.color }}><Bot size={18} /></div>
           <div>
             <strong>{active.label}</strong>
             <span className={offline ? 'off' : ''}><i className={'green-dot' + (offline ? ' off' : '')} /> {offline ? 'Offline' : 'Connected'} · {active.latency}</span>
           </div>
         </div>
         <div className="context-block">
-          <div className="context-label">SESSION DETAILS</div>
+          <div className="context-label">Details</div>
           <Detail label="Browser" value={`${active.browser} · ${active.profile}`} />
           <Detail label="Last active" value={active.active} />
           <Detail label="Availability" value={active.availability} />
         </div>
         <div className="context-block">
-          <div className="context-label">QUICK ACTIONS</div>
+          <div className="context-label">Actions</div>
           <button className="context-action" onClick={p.focusClaudeTab}><ExternalLink size={15} /> Focus browser tab</button>
           <button className="context-action" onClick={p.checkConnection} disabled={p.checking}><RefreshCw size={15} className={p.checking ? 'spin' : ''} /> {p.checking ? 'Checking…' : 'Check connection'}</button>
-           {p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).length > 0 && <div className="migration-list"><div className="context-label">MIGRATE CHAT TO</div>{p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).map(({ port, tab }) => <button className="migration-item" key={`${port}-${tab.id}`} onClick={() => p.migrateToTab(port, tab)} title={tab.title || tab.url || ''}><ArrowUp size={15} /><span className="migration-title">{tab.title || tab.url || 'Claude tab'}</span><span className="migration-port">Port {port}</span></button>)}</div>}
+           {p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).length > 0 && <div className="migration-list"><div className="context-label">Move conversation to</div>{p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).map(({ port, tab }) => <button className="migration-item" key={`${port}-${tab.id}`} onClick={() => p.migrateToTab(port, tab)} title={tab.title || tab.url || ''}><ArrowUp size={15} /><span className="migration-title">{tab.title || tab.url || 'Claude tab'}</span><span className="migration-port">Port {port}</span></button>)}</div>}
         </div>
-        <div className="privacy-card"><ShieldCheck size={17} /><div><strong>Privacy first</strong><p>ClaudePool stores labels and conversation metadata locally. Browser authentication stays in your profile.</p></div></div>
+        <p className="privacy-card">ClaudePool stores labels and conversation metadata locally. Browser authentication stays in your profile.</p>
       </aside>
     </div>
   )
@@ -517,23 +512,23 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
   return (
     <div className="page">
       <div className="page-heading">
-        <div><div className="eyebrow">BROWSER BRIDGE</div><h1>Sessions</h1><p>Registered browser profiles and their current availability.</p><div className="sync-status"><span className="live-dot"/> Auto-scanning every 5 seconds · {mins === 0 ? 'Synced just now' : `Synced ${mins}m ago`}</div></div>
+        <div><h1>Sessions</h1><p>Registered browser profiles and their current availability.</p><div className="sync-status"><span className="live-dot"/> Auto-scanning every 5 seconds · {mins === 0 ? 'Synced just now' : `Synced ${mins}m ago`}</div></div>
         <div className="page-actions">
           <button className="secondary-btn" onClick={p.onScan} disabled={p.scanning}><RefreshCw size={15} className={p.scanning ? 'spin' : ''} /> {p.scanning ? 'Checking…' : 'Add Claude tab'}</button>
           <button className="primary-btn" onClick={p.onRegister}><Plus size={16} /> Register session</button>
         </div>
       </div>
       <div className="stats-row">
-        <Stat label="Registered" value={String(sessions.length)} icon={<Users size={16} />} />
-        <Stat label="Connected" value={String(connected)} icon={<Wifi size={16} />} />
-        <Stat label="Ready" value={String(ready)} icon={<Zap size={16} />} />
-        <Stat label="Last sync" value={mins === 0 ? 'Just now' : `${mins}m ago`} icon={<RefreshCw size={16} />} />
+        <Stat label="Registered" value={String(sessions.length)} />
+        <Stat label="Connected" value={String(connected)} />
+        <Stat label="Ready" value={String(ready)} />
+        <Stat label="Last sync" value={mins === 0 ? 'Just now' : `${mins}m ago`} />
       </div>
       <div className="session-table">
-        <div className="table-head"><span>ACCOUNT</span><span>BROWSER PROFILE</span><span>STATUS</span><span>LAST ACTIVE</span><span>AVAILABILITY</span><span></span></div>
+        <div className="table-head"><span>Account</span><span>Browser profile</span><span>Status</span><span>Last active</span><span>Availability</span><span></span></div>
         {sessions.map(s => (
           <div className={'table-row ' + (active.id === s.id ? 'row-active' : '')} key={s.id} onClick={() => p.selectSession(s.id, false)}>
-            <div className="account-cell"><div className="session-icon small" style={{ background: s.color }}><Bot size={15} /></div><div><strong>{s.label}</strong><span>{active.id === s.id ? 'Selected session' : 'Claude browser session'}</span></div></div>
+            <div className="account-cell"><div><strong>{s.label}</strong><span>{active.id === s.id ? 'Selected session' : 'Claude browser session'}</span></div></div>
             <div><strong>{s.browser}</strong><span>{s.profile} profile</span></div>
             <div><span className={'status-badge ' + s.status}><i /> {statusLabel(s.status)}</span></div>
             <div className="muted-cell">{s.active}</div>
@@ -546,7 +541,7 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
         ))}
       </div>
       {tabCount > 0 && (
-        <div className="integration-note"><Wifi size={18} /><div>
+        <div className="integration-note"><div>
           <strong>{tabCount} Claude tab{tabCount === 1 ? '' : 's'} detected</strong>
           <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
           {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
@@ -555,7 +550,7 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
           })}
         </div></div>
       )}
-      <div className="integration-note"><ShieldCheck size={18} /><div><strong>Supported integration only</strong><p>ClaudePool does not access passwords, combine quotas, or automate consumer requests. The browser bridge only reports tabs you explicitly register and focus actions you approve.</p></div></div>
+      <div className="integration-note"><div><strong>Supported integration only</strong><p>ClaudePool does not access passwords, combine quotas, or automate consumer requests. The browser bridge only reports tabs you explicitly register and focus actions you approve.</p></div></div>
     </div>
   )
 }
@@ -570,14 +565,13 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
   const up = sessions.length ? Math.round((sessions.filter(s => s.status !== 'offline').length / sessions.length) * 100) : 0
   return (
     <div className="page">
-      <div className="page-heading"><div><div className="eyebrow">CONTROL PLANE</div><h1>Routing</h1><p>Choose which registered session receives each request.</p></div></div>
+      <div className="page-heading"><div><h1>Routing</h1><p>Choose which registered session receives each request.</p></div></div>
       <div className="routing-grid">
         <div className="route-card wide">
           <div className="card-head"><div><h3>Manual selection</h3><p>Requests are only sent to the session you select.</p></div><span className="policy-badge"><Check size={13} /> Manual mode</span></div>
-          {sessions.map((s, i) => (
+          {sessions.map((s) => (
             <div className="priority-row" key={s.id}>
-              <span className="priority-num">{String(i + 1).padStart(2, '0')}</span>
-              <div className="session-icon small" style={{ background: s.color }}><Bot size={15} /></div>
+                            
               <div className="priority-name"><strong>{s.label}</strong><span>{s.browser} · {s.profile}</span></div>
               <span className={'status-badge ' + s.status}><i /> {s.status === 'connected' ? 'Ready' : s.status === 'idle' ? 'Idle' : 'Offline'}</span>
               <button className={'secondary-btn compact' + (active.id === s.id ? ' is-active' : '')} disabled={s.status === 'offline' || active.id === s.id} onClick={() => p.selectSession(s.id)}>
@@ -588,14 +582,14 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
         </div>
         <div className="route-card">
           <div className="card-head"><div><h3>Provider status</h3><p>Local bridge health</p></div><span className="live-dot large" /></div>
-          <div className="provider-status"><div className="provider-logo"><Activity size={18} /></div><div><strong>Claude browser bridge</strong><span>Running locally</span></div><span className="healthy">Healthy</span></div>
+          <div className="provider-status"><div><strong>Claude browser bridge</strong><span>Running locally</span></div><span className="healthy">Healthy</span></div>
           <div className="meter"><span style={{ width: `${up}%` }} /></div>
           <div className="meter-label"><span>Sessions reachable</span><strong>{up}%</strong></div>
         </div>
         <div className="route-card">
           <div className="card-head"><div><h3>Request history</h3><p>Messages sent per session</p></div></div>
           <div className="history-stat"><strong>{total}</strong><span>request{total === 1 ? '' : 's'} in current conversations</span></div>
-          <div className="history-bars">{counts.map((c, i) => <i key={sessions[i].id} title={`${sessions[i].label}: ${c}`} style={{ height: `${Math.max(8, (c / max) * 100)}%`, background: sessions[i].color }} />)}</div>
+          <div className="history-bars">{counts.map((c, i) => <i key={sessions[i].id} title={`${sessions[i].label}: ${c}`} style={{ height: `${Math.max(8, (c / max) * 100)}%` }} />)}</div>
         </div>
       </div>
     </div>
@@ -611,7 +605,7 @@ function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: Re
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs(p => ({ ...p, [k]: v }))
   return (
     <div className="page">
-      <div className="page-heading"><div><div className="eyebrow">WORKSPACE</div><h1>Settings</h1><p>Configure local behavior and the browser bridge.</p></div></div>
+      <div className="page-heading"><div><h1>Settings</h1><p>Configure local behavior and the browser bridge.</p></div></div>
       <div className="settings-list">
         <div className="setting-row"><div><strong>Appearance</strong><span>Choose a dark or light interface.</span></div>
           <div className="segmented">
@@ -640,7 +634,7 @@ function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { di
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <form className="modal" onSubmit={submit} role="dialog" aria-modal="true" aria-label="Register session">
-        <div className="modal-head"><div><div className="eyebrow">BROWSER BRIDGE</div><h2>Register session</h2></div><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
+        <div className="modal-head"><div><h2>Register session</h2></div><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
         <p className="modal-copy">Choose an already-open Claude tab or register a browser profile. ClaudePool only stores your label; sign-ins stay in the browser.</p>
         {tabs.length > 0 && <label>Detected Claude tabs (select multiple)<div className="checkbox-list">{tabs.map(item => {
           const key = `${item.port}:${item.tab.id}`
@@ -662,7 +656,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Help">
-        <div className="modal-head"><div><div className="eyebrow">HELP</div><h2>Keyboard shortcuts</h2></div><button className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
+        <div className="modal-head"><div><h2>Keyboard shortcuts</h2></div><button className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
         <div className="shortcut-list">{rows.map(([k, d]) => <div key={k}><kbd>{k}</kbd><span>{d}</span></div>)}</div>
       </div>
     </div>
