@@ -61,6 +61,7 @@ function App() {
   const [prefs, setPrefs] = useState<Prefs>(defaultPrefs)
   const [events, setEvents] = useState<AppEvent[]>([{ id: 'e0', text: 'Bridge started and listening on localhost', time: nowTime() }])
   const [unread, setUnread] = useState(1)
+  const [discovery, setDiscovery] = useState<Discovery>([])
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   useEffect(() => {
     const fetchUsage = async () => {
