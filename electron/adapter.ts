@@ -1,4 +1,5 @@
 import http from 'node:http'
+import WebSocket from 'ws'
 import { SELECTORS } from './selectors.js'
 
 export type SessionAdapterStatus = 'connected' | 'idle' | 'offline'
@@ -77,33 +78,14 @@ export class BrowserSessionAdapter {
 
   private sendCdpCommand(wsUrl: string, method: string, params: any = {}): Promise<any> {
     return new Promise((resolve, reject) => {
-      try {
-        const ws = new (globalThis as any).WebSocket(wsUrl)
-        const id = Math.floor(Math.random() * 100000)
-        let resolved = false
-        ws.onopen = () => {
-          ws.send(JSON.stringify({ id, method, params }))
-        }
-        ws.onmessage = (event: any) => {
-          try {
-            const data = JSON.parse(event.data)
-            if (data.id === id) {
-              resolved = true
-              ws.close()
-              if (data.error) reject(data.error)
-              else resolve(data.result)
-            }
-          } catch {}
-        }
-        ws.onerror = (err: any) => {
-          if (!resolved) { resolved = true; reject(err) }
-        }
-        setTimeout(() => {
-          if (!resolved) { resolved = true; try { ws.close() } catch {} reject(new Error('CDP command timeout')) }
-        }, 5000)
-      } catch (err) {
-        reject(err)
-      }
+      const ws = new WebSocket(wsUrl)
+      const id = Date.now() + Math.floor(Math.random() * 1000)
+      let settled = false
+      const finish = (error?: Error, result?: any) => { if (settled) return; settled = true; clearTimeout(timer); try { ws.close() } catch {} ; error ? reject(error) : resolve(result) }
+      const timer = setTimeout(() => finish(new Error('CDP command timeout')), 8000)
+      ws.once('open', () => { console.log(`[CDP] ${method}`); ws.send(JSON.stringify({ id, method, params })) })
+      ws.on('message', data => { try { const message = JSON.parse(data.toString()); if (message.id === id) message.error ? finish(new Error(message.error.message || 'CDP command failed')) : finish(undefined, message.result) } catch (error) { finish(error as Error) } })
+      ws.once('error', error => finish(error))
     })
   }
 
