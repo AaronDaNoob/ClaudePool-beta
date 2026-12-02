@@ -281,12 +281,12 @@ function App() {
 
   const restoreConversation = (h: Archived) => {
     setMessages(m => ({ ...m, [active.id]: h.messages }))
-    setHistory(cur => ({ ...cur, [active.id]: (cur[active.id] ?? []).filter(x => x.id !== h.id) }))
+    setHistory(cur => ({ ...cur, [active.id]: cur[active.id] ?? [] }))
   }
   const openConversation = (sessionId: string, conversation: Archived) => {
     setActiveId(sessionId)
     setMessages(current => ({ ...current, [sessionId]: conversation.messages }))
-    setHistory(current => ({ ...current, [sessionId]: (current[sessionId] ?? []).filter(item => item.id !== conversation.id) }))
+    setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
     setView('chat')
   }
 
