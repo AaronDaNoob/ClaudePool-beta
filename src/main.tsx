@@ -20,7 +20,7 @@ type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
 type AppEvent = { id: string; text: string; time: string }
-type Tab = { id: string; url?: string; title?: string }
+type Tab = { id: string; url?: string; title?: string; type?: string }
 type Discovery = Array<{ port: number; tabs: Tab[] }>
 
 /* ───────────────────────── data ───────────────────────── */
@@ -48,6 +48,18 @@ const STORE_KEY = 'claudepool-state-v2'
 const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const statusLabel = (s: Status) => (s === 'connected' ? 'Connected' : s === 'idle' ? 'Idle' : 'Offline')
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+
+/* only real claude.ai pages: drop iframes such as isolated-segment.html */
+const cleanDiscovery = (d: Discovery): Discovery => d.map(i => ({ ...i, tabs: i.tabs.filter(t => (t.type ? t.type === 'page' : true) && !t.url?.includes('isolated-segment')) }))
+
+function Spark({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7" />
+    </svg>
+  )
+}
 
 /* ───────────────────────── app ───────────────────────── */
 
@@ -142,7 +154,7 @@ function App() {
     let cancelled = false
     const refresh = async () => {
       if (cancelled || scanning || !window.claudePool) return
-      try { const result = await window.claudePool.discoverTabs(); if (!cancelled) { setDiscovery(result || []); setLastSync(Date.now()) } } catch { /* bridge may be unavailable */ }
+      try { const result = await window.claudePool.discoverTabs(); if (!cancelled) { setDiscovery(cleanDiscovery(result || [])); setLastSync(Date.now()) } } catch { /* bridge may be unavailable */ }
     }
     void refresh()
     const timer = window.setInterval(() => void refresh(), 5000)
@@ -170,7 +182,7 @@ function App() {
     try {
       if (!window.claudePool) { await new Promise(r => setTimeout(r, 600)); setDiscovery([]); toast('Desktop bridge not available in this window') }
       else {
-        const res = (await window.claudePool.discoverTabs()) || []
+        const res = cleanDiscovery((await window.claudePool.discoverTabs()) || [])
         setDiscovery(res)
         const n = res.reduce((c, i) => c + i.tabs.length, 0)
         if (!n) { const opened = await window.claudePool.openLogin(); toast(opened ? 'Opened a Claude login tab — sign in, then scan again' : 'Could not open the Claude login browser') }
@@ -301,8 +313,8 @@ function App() {
     <div className="app-shell">
       <aside className={sidebar ? 'sidebar' : 'sidebar collapsed'}>
         <div className="brand">
-          <div className="brand-mark" />
-          {sidebar && <><span>Claude<span className="brand-accent">Pool</span></span><span className="beta">beta</span></>}
+          <div className="brand-mark"><Spark size={22} /></div>
+          {sidebar && <span>ClaudePool</span>}
         </div>
         {sidebar && <div className="workspace-label">Workspace <button onClick={() => setSidebar(false)} aria-label="Collapse sidebar"><PanelLeftClose size={14} /></button></div>}
         <nav>
@@ -436,7 +448,7 @@ function ChatView(p: Ctx & {
 
   return (
     <div className="chat-layout">
-      <section className="conversation">
+      <section className={'conversation' + (messages.length === 0 ? ' is-empty' : '')}>
         <div className="conversation-head">
           <div className="head-text">
             
@@ -461,7 +473,7 @@ function ChatView(p: Ctx & {
 
         <div className="message-scroller" ref={scroller}>
           {messages.length === 0
-            ? <div className="empty-state"><h2>Start a conversation</h2><p>{offline ? `${active.label} is offline. Pick another session above.` : `Send a message through ${active.label}.`}</p></div>
+            ? <div className="empty-state"><div className="spark"><Spark size={34} /></div><h2>{greeting()}</h2><p>{offline ? `${active.label} is offline. Pick another session above.` : `Chatting through ${active.label}`}</p></div>
             : messages.map((m, i) => <MessageBubble key={i} message={m} />)}
           {isGenerating && <div className="message assistant"><div className="message-body"><div className="typing"><i /><i /><i /></div></div></div>}
         </div>
@@ -473,14 +485,13 @@ function ChatView(p: Ctx & {
             <div className="composer-footer">
               <div className="composer-tools"><span className="model-label">Claude via browser</span></div>
               <div className="composer-right">
-                <span className="hint">{p.enterToSend ? 'Enter to send · Shift+Enter for newline' : 'Ctrl+Enter to send'}</span>
                 {isGenerating
                   ? <button className="send-btn" onClick={p.stop} aria-label="Stop"><Square size={13} fill="currentColor" /></button>
                   : <button className="send-btn" onClick={p.send} disabled={!draft.trim() || offline} aria-label="Send"><ArrowUp size={16} /></button>}
               </div>
             </div>
           </div>
-          <div className="composer-note">Requests stay in your selected browser session</div>
+          <div className="composer-note">{p.enterToSend ? 'Enter to send · Shift+Enter for new line' : 'Ctrl+Enter to send'}</div>
         </div>
       </section>
 
