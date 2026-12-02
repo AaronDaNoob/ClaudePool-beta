@@ -12,6 +12,7 @@
   --fg-on: #fff;
   --solid: #cc785c;         /* Claude terracotta */
   --accent: #e08b6e;        /* Lighter terracotta accent */
+  --green: #35d07f;         /* brighter connected state */
   --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   color-scheme: dark;
@@ -64,7 +65,7 @@ nav { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
 .session-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .mini-session { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; background: none; border: 0; border-radius: 6px; color: var(--muted); font-size: 13px; text-align: left; }
 .mini-session:hover, .mini-session.selected { color: var(--text); background: var(--hover); }
-.status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: #10b981; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: #35d07f; }
 .status-dot.idle { background: #f59e0b; }
 .status-dot.offline { background: var(--dim); }
 
@@ -86,8 +87,8 @@ nav { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
 .top-actions { display: flex; align-items: center; gap: 4px; }
 .connection-pill { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; margin-right: 4px; background: none; border: 1px solid var(--line-2); border-radius: 6px; font-size: 12px; color: var(--muted); }
 .connection-pill:hover:not(:disabled) { color: var(--text); background: var(--hover); }
-.live-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; display: inline-block; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
-.live-dot.large { width: 8px; height: 8px; background: #10b981; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: #35d07f; display: inline-block; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+.live-dot.large { width: 8px; height: 8px; background: #35d07f; }
 
 .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; position: relative; background: none; border: 0; border-radius: 6px; color: var(--muted); }
 .icon-btn:hover { color: var(--text); background: var(--hover); }
@@ -189,8 +190,8 @@ button.popover-item:hover { background: var(--hover); }
 .session-status.connected { color: var(--green); }
 .session-status.idle { color: var(--amber); }
 .session-status.offline { color: var(--dim); }
-.green-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px #10b98122; }
-.session-status.idle .green-dot { background: var(--amber); box-shadow: 0 0 0 3px #f59e0b22; }
+.green-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px #35d07f22; }
+.session-status.idle .green-dot { background: var(--amber); box-shadow: 0 0 0 3px #f5b43c33; }
 .session-status.offline .green-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--dim); }
 .detail { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; }
 .detail span { color: var(--muted); }
@@ -231,8 +232,8 @@ button.popover-item:hover { background: var(--hover); }
 .row-action { width: 28px; height: 28px; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--dim); }
 .row-action:hover { color: var(--text); background: var(--hover); }
 
-.status-badge { display: inline-flex !important; align-items: center; gap: 8px; font-size: 13px !important; color: #10b981 !important; }
-.status-badge i { width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+.status-badge { display: inline-flex !important; align-items: center; gap: 8px; font-size: 13px !important; color: #35d07f !important; }
+.status-badge i { width: 6px; height: 6px; border-radius: 50%; background: #35d07f; }
 .status-badge.idle { color: #f59e0b !important; } .status-badge.idle i { background: #f59e0b; }
 .status-badge.offline { color: var(--dim) !important; } .status-badge.offline i { background: transparent; box-shadow: inset 0 0 0 1px var(--dim); }
 
