@@ -1,1 +1,1 @@
-{"compilerOptions":{"target":"ES2022","module":"NodeNext","moduleResolution":"NodeNext","outDir":"../dist-electron","strict":true,"esModuleInterop":true,"skipLibCheck":true,"types":["node"]},"include":["./**/*.ts","./**/*.cts"]}
+{"compilerOptions":{"target":"ES2022","module":"CommonJS","moduleResolution":"Node","outDir":"../dist-electron","strict":true,"esModuleInterop":true,"allowSyntheticDefaultImports":true,"skipLibCheck":true,"types":["node"]},"include":["./**/*.ts","./**/*.cts","./**/*.d.ts"]}

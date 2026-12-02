@@ -1,54 +1,139 @@
-import { app, BrowserWindow, Menu, Tray, nativeImage, globalShortcut, ipcMain, shell } from 'electron'
 import path from 'node:path'
+import { BrowserSessionAdapter } from './adapter.js'
+const electron = require('electron') as typeof import('electron')
+const { app, BrowserWindow, Menu, Tray, nativeImage, globalShortcut, ipcMain, shell } = electron
 import fs from 'node:fs/promises'
+import fsSync from 'node:fs'
 import http from 'node:http'
-import { fileURLToPath } from 'node:url'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+import { spawn } from 'node:child_process'
+const electronDir = __dirname
 const statePath = path.join(app.getPath('userData'), 'state.json')
-let win: BrowserWindow | null = null
-let tray: Tray | null = null
+const allowedPorts = new Set([9222, 9223, 9224, 9225])
+let win: InstanceType<typeof BrowserWindow> | null = null
+let tray: InstanceType<typeof Tray> | null = null
 let isQuitting = false
+let saveQueue = Promise.resolve()
 
 function createWindow() {
-  win = new BrowserWindow({ width: 1440, height: 900, minWidth: 1050, minHeight: 680, backgroundColor: '#0b0d10', title: 'ClaudePool', webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } })
-  if (process.env.VITE_DEV_SERVER_URL) win.loadURL(process.env.VITE_DEV_SERVER_URL)
-  else win.loadFile(path.join(__dirname, '../dist-web/index.html'))
-  win.on('close', (event) => { if (!isQuitting) { event.preventDefault(); win?.hide() } })
+  win = new BrowserWindow({ width: 1440, height: 900, minWidth: 420, minHeight: 520, backgroundColor: '#0b0d10', title: 'ClaudePool', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(electronDir, 'preload.cjs') } })
+  const startUrl = process.env.ELECTRON_START_URL
+  if (startUrl && /^http:\/\/127\.0\.0\.1:5173\/?$/.test(startUrl)) win.loadURL(startUrl)
+  else if (process.env.VITE_DEV_SERVER_URL && /^http:\/\/127\.0\.0\.1:5173\/?$/.test(process.env.VITE_DEV_SERVER_URL)) win.loadURL(process.env.VITE_DEV_SERVER_URL)
+  else win.loadFile(path.join(electronDir, '../dist-web/index.html'))
+  win.on('close', (event: Electron.Event) => { if (!isQuitting) { event.preventDefault(); win?.hide() } })
 }
 
-function requestJson(url: string): Promise<unknown> {
+function requestText(url: string): Promise<string> {
+  if (!url.startsWith('http://127.0.0.1:')) return Promise.reject(new Error('Only localhost bridge requests are allowed'))
   return new Promise((resolve, reject) => {
-    const request = http.get(url, { timeout: 700 }, response => {
+    const request = http.get(url, { timeout: 1500 }, response => {
       let body = ''
       response.setEncoding('utf8')
       response.on('data', chunk => { body += chunk })
-      response.on('end', () => { try { resolve(JSON.parse(body)) } catch { reject(new Error('Invalid bridge response')) } })
+      response.on('end', () => { if (response.statusCode && response.statusCode >= 400) reject(new Error(`Bridge returned ${response.statusCode}`)); else resolve(body) })
     })
     request.on('error', reject)
     request.on('timeout', () => request.destroy(new Error('Bridge timeout')))
   })
 }
 
+function requestJson(url: string): Promise<unknown> {
+  return requestText(url).then(body => { try { return JSON.parse(body) } catch { throw new Error('Invalid bridge response') } })
+}
+
+function createCdpTab(port: number, targetUrl: string): Promise<unknown> {
+  if (!allowedPorts.has(port) || !/^https:\/\/claude\.ai(?:\/|$)/i.test(targetUrl)) return Promise.reject(new Error('Invalid browser tab request'))
+  return new Promise((resolve, reject) => {
+    const request = http.request(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(targetUrl)}`, { method: 'PUT', timeout: 1500 }, response => {
+      let body = ''
+      response.setEncoding('utf8')
+      response.on('data', chunk => { body += chunk })
+      response.on('end', () => { if (response.statusCode && response.statusCode >= 400) reject(new Error(`Bridge returned ${response.statusCode}`)); else { try { resolve(JSON.parse(body)) } catch { resolve(body) } } })
+    })
+    request.on('error', reject)
+    request.on('timeout', () => request.destroy(new Error('Bridge timeout')))
+    request.end()
+  })
+}
+
+function isTrustedSender(event: Electron.IpcMainInvokeEvent) {
+  return Boolean(win && event.sender.id === win.webContents.id)
+}
+
 app.whenReady().then(async () => {
   createWindow()
+  win?.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win?.webContents.on('will-navigate', event => event.preventDefault())
   tray = new Tray(nativeImage.createEmpty())
   tray.setToolTip('ClaudePool')
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Show ClaudePool', click: () => win?.show() }, { type: 'separator' }, { label: 'Quit', click: () => { isQuitting = true; app.quit() } }]))
   tray.on('double-click', () => win?.show())
   globalShortcut.register('Control+Shift+P', () => { if (win?.isVisible()) win.hide(); else win?.show() })
-  ipcMain.handle('bridge:discover-tabs', async () => {
-    const ports = [9222, 9223, 9224, 9225]
+  ipcMain.handle('bridge:open-login', async event => {
+    if (!isTrustedSender(event)) return false
+    try {
+      const existing = await requestJson('http://127.0.0.1:9222/json/list')
+      if (Array.isArray(existing)) {
+        const claudeTab = existing.find((tab: any) => typeof tab?.url === 'string' && /claude\.ai/i.test(tab.url))
+        if (claudeTab?.id) { await requestText(`http://127.0.0.1:9222/json/activate/${encodeURIComponent(claudeTab.id)}`); return true }
+        await createCdpTab(9222, 'https://claude.ai'); return true
+      }
+    } catch {}
+    const profile = path.join(app.getPath('userData'), 'ChromeProfile')
+    await fs.mkdir(profile, { recursive: true })
+    const candidates = [
+      path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(process.env.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe'),
+    ]
+    const executable = candidates.find(candidate => fsSync.existsSync(candidate))
+    if (!executable) return false
+    const child = spawn(executable, ['--remote-debugging-port=9222', `--user-data-dir=${profile}`, '--new-window', 'https://claude.ai'], { detached: true, stdio: 'ignore', windowsHide: false })
+    child.unref()
+    return true
+  })
+  ipcMain.handle('bridge:discover-tabs', async event => {
+    if (!isTrustedSender(event)) return []
+    const ports = [...allowedPorts]
     const results: Array<{ port: number; tabs: unknown[] }> = []
     for (const port of ports) { try { const tabs = await requestJson(`http://127.0.0.1:${port}/json/list`); if (Array.isArray(tabs)) results.push({ port, tabs: tabs.filter((tab: any) => typeof tab?.url === 'string' && /claude\.ai/i.test(tab.url)).map((tab: any) => ({ id: tab.id, url: tab.url, title: tab.title, type: tab.type })) }) } catch {} }
     return results
   })
-  ipcMain.handle('bridge:focus-tab', async (_, tab: { port: number; id: string; url?: string }) => {
-    if (!Number.isInteger(tab?.port) || typeof tab?.id !== 'string') return false
-    try { await requestJson(`http://127.0.0.1:${tab.port}/json/activate/${encodeURIComponent(tab.id)}`); return true } catch { return false }
+  ipcMain.handle('bridge:focus-tab', async (event, tab: { port: number; id: string; url?: string }) => {
+    if (!isTrustedSender(event)) return false
+    if (!Number.isInteger(tab?.port) || !allowedPorts.has(tab.port) || typeof tab?.id !== 'string' || tab.id.length > 512 || !/^[\w:.=-]+$/.test(tab.id)) return false
+    const adapter = new BrowserSessionAdapter(tab.port, tab.id)
+    return await adapter.focusTab()
   })
-  ipcMain.handle('state:load', async () => { try { return JSON.parse(await fs.readFile(statePath, 'utf8')) } catch { return null } })
-  ipcMain.handle('state:save', async (_, state: unknown) => { await fs.mkdir(path.dirname(statePath), { recursive: true }); await fs.writeFile(statePath, JSON.stringify(state), 'utf8'); return true })
+  ipcMain.handle('bridge:send-message', async (event, payload: { port: number; id: string; text: string }) => {
+    if (!isTrustedSender(event)) return { ok: false }
+    if (!Number.isInteger(payload?.port) || !allowedPorts.has(payload.port) || typeof payload?.id !== 'string') return { ok: false }
+    const adapter = new BrowserSessionAdapter(payload.port, payload.id)
+    const connected = await adapter.connect()
+    if (!connected) return { ok: false, error: 'Session offline' }
+    const sent = await adapter.sendMessage(payload.text)
+    return { ok: sent }
+  })
+  ipcMain.handle('state:load', async event => {
+    if (!isTrustedSender(event)) return null
+    try {
+      const raw = await fs.readFile(statePath, 'utf8')
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' ? parsed : null
+    } catch { return null }
+  })
+  ipcMain.handle('state:save', async (event, state: unknown) => {
+    if (!isTrustedSender(event)) return false
+    if (!state || typeof state !== 'object') return false
+    saveQueue = saveQueue.then(async () => {
+      await fs.mkdir(path.dirname(statePath), { recursive: true })
+      const temporaryPath = `${statePath}.${process.pid}.tmp`
+      await fs.writeFile(temporaryPath, JSON.stringify(state), 'utf8')
+      try { await fs.rename(temporaryPath, statePath) } catch { await fs.writeFile(statePath, JSON.stringify(state), 'utf8'); await fs.rm(temporaryPath, { force: true }) }
+    })
+    await saveQueue
+    return true
+  })
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 app.on('will-quit', () => globalShortcut.unregisterAll())

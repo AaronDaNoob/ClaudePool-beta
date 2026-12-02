@@ -95,6 +95,7 @@ ClaudePool/
 ├─ src/
 │  ├─ main.tsx      React application and UI workflows
 │  ├─ styles.css    Dark UI system and responsive layouts
+│  ├─ polish.css    Interaction, accessibility, and overlay polish
 │  └─ vite-env.d.ts Renderer bridge types
 ├─ package.json
 ├─ vite.config.ts
