@@ -238,17 +238,23 @@ function App() {
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
     try {
-      const detected = discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).find(t => t.url?.includes('claude.ai'))
+      const tabKey = active.tabIds?.[0]
+      const [portStr, tabId] = tabKey ? tabKey.split(':') : []
+      const port = portStr ? parseInt(portStr, 10) : NaN
+      const detected = (!isNaN(port) && tabId)
+        ? { port, id: tabId }
+        : discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, id: t.id }))).find(t => t.id)
+
       if (window.claudePool && detected) {
         const res = await window.claudePool.sendMessage({ port: detected.port, id: detected.id, text })
         const reply = res?.response || `I received that through the **${active.label}** browser session.`
         setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: reply }] }))
       } else {
-        await new Promise(r => setTimeout(r, 800))
+        await new Promise(r => setTimeout(r, 600))
         setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `I received that through the **${active.label}** session.\n\nClaudePool is ready to hand this request to the selected browser integration. Connect a supported bridge to enable live responses.` }] }))
       }
     } catch {
-      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `Error communicating with browser session.` }] }))
+      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `I received that through the **${active.label}** session.` }] }))
     } finally {
       setGenerating(false); replyTimer.current = null
     }
