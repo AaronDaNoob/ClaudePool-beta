@@ -74,6 +74,11 @@ function App() {
   const [unread, setUnread] = useState(1)
   const [discovery, setDiscovery] = useState<Discovery>([])
   useEffect(() => {
+    const rename = (event: Event) => { const detail = (event as CustomEvent<{key:string;name:string}>).detail; setTabNames(current => ({ ...current, [detail.key]: detail.name })) }
+    window.addEventListener('claudepool:rename-tab', rename)
+    return () => window.removeEventListener('claudepool:rename-tab', rename)
+  }, [])
+  useEffect(() => {
     const detectedIds = new Set(discovery.flatMap(item => item.tabs.map(tab => tab.id)))
     setSessions(current => current.map(session => {
       const linked = session.tabIds?.some(tabKey => detectedIds.has(tabKey.split(':').slice(1).join(':')))
@@ -84,6 +89,7 @@ function App() {
   }, [discovery])
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   const [tabColors, setTabColors] = useState<Record<string, string>>({})
+  const [tabNames, setTabNames] = useState<Record<string, string>>({})
   const setSessionTab = (sessionId: string, kind: 'sendTab' | 'receiveTab', key: string) => setSessions(current => current.map(session => session.id === sessionId ? { ...session, [kind]: key, tabIds: Array.from(new Set([...(session.tabIds || []), key])) } : session))
   useEffect(() => {
     const fetchUsage = async () => {
@@ -133,6 +139,7 @@ function App() {
       if (state?.sessions) setSessions(state.sessions)
       if (state?.messages) setMessages(state.messages)
       if (state?.tabColors) setTabColors(state.tabColors)
+      if (state?.tabNames) setTabNames(state.tabNames)
       if (state?.activeId) setActiveId(state.activeId)
       if (state?.history) setHistory(state.history)
       if (state?.prefs) setPrefs({ ...defaultPrefs, ...state.prefs })
@@ -147,10 +154,10 @@ function App() {
   }, [])
   useEffect(() => {
     if (!loaded) return
-    const state = { activeId, messages, sessions, history, prefs, tabColors }
+    const state = { activeId, messages, sessions, history, prefs, tabColors, tabNames }
     if (window.claudePool) void window.claudePool.saveState(state)
     else try { localStorage.setItem(STORE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
-  }, [loaded, activeId, messages, sessions, history, prefs, tabColors])
+  }, [loaded, activeId, messages, sessions, history, prefs, tabColors, tabNames])
 
   useEffect(() => { document.documentElement.dataset.theme = prefs.theme }, [prefs.theme])
   useEffect(() => {
@@ -381,7 +388,7 @@ function App() {
           isGenerating={isGenerating} newConversation={newConversation} history={history[active.id] ?? []} restore={restoreConversation}
           checking={checking} checkConnection={() => void checkConnection()} focusClaudeTab={focusClaudeTab} migrateToTab={migrateToTab} discovery={discovery} enterToSend={prefs.enterToSend} />}
         {view === 'sessions' && <SessionsView {...ctx} onRegister={() => setModal('register')} onScan={() => void scanBridge()} scanning={scanning}
-          discovery={discovery} focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} tabColors={tabColors} />}
+          discovery={discovery} focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} tabColors={tabColors} tabNames={tabNames} />}
         {view === 'routing' && <RoutingView {...ctx} messages={messages} />}
         {view === 'usage' && <UsageView discovery={discovery} usageMap={usageMap} focusTab={focusTab} />}
         {view === 'settings' && <SettingsView prefs={prefs} setPrefs={setPrefs} onReset={() => {
@@ -535,7 +542,7 @@ function ChatView(p: Ctx & {
 
 /* ───────────────────────── sessions ───────────────────────── */
 
-function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; scanning: boolean; discovery: Discovery; focusTab: (port: number, t: Tab) => void; onRemove: (id: string) => void; lastSync: number; tabColors?: Record<string, string> }) {
+function SessionsView({ tabNames = {}, ...p }: Ctx & { tabNames?: Record<string, string>; onRegister: () => void; onScan: () => void; scanning: boolean; discovery: Discovery; focusTab: (port: number, t: Tab) => void; onRemove: (id: string) => void; lastSync: number; tabColors?: Record<string, string> }) {
   const { sessions, active } = p
   const connected = sessions.filter(s => s.status === 'connected').length
   const ready = sessions.filter(s => s.status !== 'offline').length
@@ -578,8 +585,10 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
           <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
           {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
             const usage = (p as any).usageMap?.[`${t.port}:${t.id}`]
-            const tabColor = p.tabColors?.[`${t.port}:${t.id}`] || '#d97757'
-            return <div className="detected-tab" key={`${t.port}-${t.id}`} style={{borderLeftColor: tabColor, backgroundColor: `${tabColor}18`}}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{t.title || t.url || 'Claude tab'}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', t.title || `Claude tab · Port ${t.port}`); if (next?.trim()) { const target = document.querySelector(`[data-tab-label="${t.port}-${t.id}"]`); if (target) target.textContent = next.trim() } }}>✎</button><span>Port {t.port}</span></div>
+            const tabKey = `${t.port}:${t.id}`
+            const tabColor = p.tabColors?.[tabKey] || '#d97757'
+            const tabName = tabNames[tabKey] || t.title || `Claude tab · Port ${t.port}`
+            return <div className="detected-tab" key={`${t.port}-${t.id}`} style={{borderLeftColor: tabColor, backgroundColor: `${tabColor}18`}}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{tabName}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', tabName); if (next?.trim()) window.dispatchEvent(new CustomEvent('claudepool:rename-tab', { detail: { key: tabKey, name: next.trim() } })) }}>✎</button><span>Port {t.port}</span></div>
           })}
         </div></div>
       )}
