@@ -15,7 +15,7 @@ import './polish.css'
 
 type Status = 'connected' | 'idle' | 'offline'
 type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'settings'
-type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; tabLabels?: Record<string, string>; sendTab?: string; receiveTab?: string }
+type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; tabLabels?: Record<string, string>; tabColors?: Record<string, string>; sendTab?: string; receiveTab?: string }
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
@@ -84,6 +84,7 @@ function App() {
   }, [discovery])
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   const [tabColors, setTabColors] = useState<Record<string, string>>({})
+  const setSessionTab = (sessionId: string, kind: 'sendTab' | 'receiveTab', key: string) => setSessions(current => current.map(session => session.id === sessionId ? { ...session, [kind]: key, tabIds: Array.from(new Set([...(session.tabIds || []), key])) } : session))
   useEffect(() => {
     const fetchUsage = async () => {
       if (!window.claudePool) return
@@ -129,8 +130,9 @@ function App() {
   /* persistence: bridge if present, otherwise localStorage */
   useEffect(() => {
     const apply = (state: any) => {
-      if (state?.sessions?.length) setSessions(state.sessions)
+      if (state?.sessions) setSessions(state.sessions)
       if (state?.messages) setMessages(state.messages)
+      if (state?.tabColors) setTabColors(state.tabColors)
       if (state?.activeId) setActiveId(state.activeId)
       if (state?.history) setHistory(state.history)
       if (state?.prefs) setPrefs({ ...defaultPrefs, ...state.prefs })
@@ -145,10 +147,10 @@ function App() {
   }, [])
   useEffect(() => {
     if (!loaded) return
-    const state = { activeId, messages, sessions, history, prefs }
+    const state = { activeId, messages, sessions, history, prefs, tabColors }
     if (window.claudePool) void window.claudePool.saveState(state)
     else try { localStorage.setItem(STORE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
-  }, [loaded, activeId, messages, sessions, history, prefs])
+  }, [loaded, activeId, messages, sessions, history, prefs, tabColors])
 
   useEffect(() => { document.documentElement.dataset.theme = prefs.theme }, [prefs.theme])
   useEffect(() => {
@@ -198,14 +200,14 @@ function App() {
 
   const checkConnection = async () => {
     if (checking) return
+    const tabKey = active.sendTab || active.receiveTab
+    const [portText, id] = tabKey ? tabKey.split(':') : []
+    const port = portText ? Number(portText) : NaN
+    if (!window.claudePool || !Number.isInteger(port) || !id) { toast(`${active.label} has no selected Claude tab`); return }
     setChecking(true)
-    await new Promise(r => setTimeout(r, 700))
-    if (active.status === 'offline') toast(`${active.label} is offline — open ${active.browser} to reconnect`)
-    else {
-      const ms = 140 + Math.round(Math.random() * 120)
-      patchSession(active.id, { latency: `${ms} ms`, active: 'Just now' })
-      toast(`${active.label} responded in ${ms} ms`)
-    }
+    const result = await window.claudePool.pingTab({ port, id })
+    if (result.ok) { patchSession(active.id, { status: 'connected', latency: `${result.ms ?? 0} ms`, active: 'Just now', availability: 'Ready' }); toast(`${active.label} responded in ${result.ms ?? 0} ms`) }
+    else { patchSession(active.id, { status: 'offline', latency: '—', availability: 'Re-link a Claude tab' }); toast(result.error || 'Selected Claude tab is unavailable') }
     setLastSync(Date.now())
     setChecking(false)
   }
@@ -219,18 +221,20 @@ function App() {
     if (found) focusTab(found.port, found)
     else toast('No Claude tab detected yet — scan browsers first')
   }
-  const migrateToTab = (port: number, tab: Tab) => {
+  const migrateToTab = async (port: number, tab: Tab) => {
     const transcript = activeMessages.map(message => `${message.role === 'user' ? 'User' : 'Claude'}: ${message.content}`).join('\\n\\n')
-    const context = transcript ? `\\n\\nConversation context from ClaudePool (paste this into the selected Claude tab):\\n\\n${transcript}` : ''
-    navigator.clipboard?.writeText(context)
+    const context = transcript ? `Conversation context from ClaudePool:\\n\\n${transcript}` : ''
+    const result = window.claudePool && context ? await window.claudePool.insertDraft({ port, id: tab.id, text: context }) : { ok: false }
+    if (!result.ok) await navigator.clipboard?.writeText(context)
     focusTab(port, tab)
-    toast('Next Claude tab focused. Conversation context copied to clipboard; paste it into the new chat.')
+    patchSession(active.id, { sendTab: `${port}:${tab.id}`, receiveTab: `${port}:${tab.id}`, tabIds: Array.from(new Set([...(active.tabIds || []), `${port}:${tab.id}`])) })
+    toast(result.ok ? 'Conversation context inserted into the selected Claude tab.' : 'Context copied to clipboard; focus the selected tab and paste it.')
   }
 
   const registerSession = (label: string, browser: string, profile: string, tabIds: string[] = []) => {
     const id = uid('session')
     const name = label.trim() || `${browser} session`
-    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, tabLabels: {}, sendTab: tabIds[0], receiveTab: tabIds[0] }])
+    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, tabLabels: {}, tabColors: {}, sendTab: tabIds[0], receiveTab: tabIds[0] }])
     setActiveId(id); setView('chat'); setModal(null)
     logEvent(`Registered session “${name}” with ${tabIds.length} tab(s)`); toast(`Registered ${name}`)
   }
@@ -281,18 +285,18 @@ function App() {
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
     try {
-      const tabKey = active.sendTab || active.tabIds?.[0]
+      const tabKey = active.sendTab
       const [portStr, tabId] = tabKey ? tabKey.split(':') : []
       const port = portStr ? parseInt(portStr, 10) : NaN
-      const detected = (!isNaN(port) && tabId)
+      const detected = (!isNaN(port) && tabId && discovery.some(item => item.port === port && item.tabs.some(tab => tab.id === tabId)))
         ? { port, id: tabId }
-        : discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, id: t.id }))).find(t => t.id)
+        : null
 
       if (window.claudePool && detected) {
         const res = await window.claudePool.sendMessage({ port: detected.port, id: detected.id, text })
         if (res?.ok) {
-          const reply = res.response || `Successfully sent message to Claude.ai tab.`
-          setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: reply }] }))
+          if (res.response) setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: res.response! }] }))
+          else toast('Sent, but no reply was captured from the selected Claude tab.')
         } else {
           const err = res?.error || 'Failed to deliver message to Claude tab.'
           toast(err)
@@ -311,7 +315,7 @@ function App() {
   }
   const stop = () => { if (replyTimer.current) clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
 
-  const ctx = { sessions, active, selectSession, patchSession }
+  const ctx = { sessions, active, selectSession, patchSession, setSessionTab: (kind: 'sendTab' | 'receiveTab', key: string) => setSessionTab(active.id, kind, key) }
 
   return (
     <div className="app-shell">
@@ -376,7 +380,7 @@ function App() {
           isGenerating={isGenerating} newConversation={newConversation} history={history[active.id] ?? []} restore={restoreConversation}
           checking={checking} checkConnection={() => void checkConnection()} focusClaudeTab={focusClaudeTab} migrateToTab={migrateToTab} discovery={discovery} enterToSend={prefs.enterToSend} />}
         {view === 'sessions' && <SessionsView {...ctx} onRegister={() => setModal('register')} onScan={() => void scanBridge()} scanning={scanning}
-          discovery={discovery} focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} />}
+          discovery={discovery} focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} tabColors={tabColors} />}
         {view === 'routing' && <RoutingView {...ctx} messages={messages} />}
         {view === 'usage' && <UsageView discovery={discovery} usageMap={usageMap} focusTab={focusTab} />}
         {view === 'settings' && <SettingsView prefs={prefs} setPrefs={setPrefs} onReset={() => {
@@ -432,7 +436,7 @@ function MessageBubble({ message }: { message: Message }) {
 function ChatView(p: Ctx & {
   messages: Message[]; draft: string; setDraft: (s: string) => void; send: () => void; stop: () => void; isGenerating: boolean
   newConversation: () => void; history: Archived[]; restore: (h: Archived) => void; checking: boolean; checkConnection: () => void
-  focusClaudeTab: () => void; migrateToTab: (port: number, tab: Tab) => void; discovery: Discovery; enterToSend: boolean
+  focusClaudeTab: () => void; migrateToTab: (port: number, tab: Tab) => void; discovery: Discovery; setSessionTab: (kind: 'sendTab' | 'receiveTab', key: string) => void; enterToSend: boolean
 }) {
   const { active, messages, draft, setDraft, isGenerating } = p
   const [showHistory, setShowHistory] = useState(false)
@@ -459,9 +463,10 @@ function ChatView(p: Ctx & {
           <div className="head-text">
             
             <h1 className="truncate" title={title}>{title}</h1>
-                        <select className="session-select" value={active.id} onChange={e => p.selectSession(e.target.value, false)} aria-label="Active session">
-              {p.sessions.map(s => <option value={s.id} key={s.id}>{s.label}{s.status === 'offline' ? ' (offline)' : ''}</option>)}
-            </select>
+<select className="session-select" value={active.id} onChange={e => p.selectSession(e.target.value, false)} aria-label="Active session">
+               {p.sessions.map(s => <option value={s.id} key={s.id}>{s.label}{s.status === 'offline' ? ' (offline)' : ''}</option>)}
+             </select>
+             <div className="chat-tab-selectors"><label>Send<select value={active.sendTab || ''} onChange={e => p.setSessionTab('sendTab', e.target.value)}><option value="">Choose tab</option>{p.discovery.flatMap(item => item.tabs.map(tab => <option key={`${item.port}:${tab.id}`} value={`${item.port}:${tab.id}`}>{tab.title || 'Claude tab'} · {item.port}</option>))}</select></label><label>Receive<select value={active.receiveTab || active.sendTab || ''} onChange={e => p.setSessionTab('receiveTab', e.target.value)}><option value="">Choose tab</option>{p.discovery.flatMap(item => item.tabs.map(tab => <option key={`${item.port}:${tab.id}`} value={`${item.port}:${tab.id}`}>{tab.title || 'Claude tab'} · {item.port}</option>))}</select></label></div>
           </div>
           <div className="head-actions pop-anchor">
             <button className="secondary-btn" onClick={p.newConversation} disabled={messages.length === 0}><Plus size={15} /> New conversation</button>
@@ -529,7 +534,7 @@ function ChatView(p: Ctx & {
 
 /* ───────────────────────── sessions ───────────────────────── */
 
-function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; scanning: boolean; discovery: Discovery; focusTab: (port: number, t: Tab) => void; onRemove: (id: string) => void; lastSync: number }) {
+function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; scanning: boolean; discovery: Discovery; focusTab: (port: number, t: Tab) => void; onRemove: (id: string) => void; lastSync: number; tabColors?: Record<string, string> }) {
   const { sessions, active } = p
   const connected = sessions.filter(s => s.status === 'connected').length
   const ready = sessions.filter(s => s.status !== 'offline').length
@@ -572,7 +577,8 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
           <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
           {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
             const usage = (p as any).usageMap?.[`${t.port}:${t.id}`]
-            return <div className="detected-tab" key={`${t.port}-${t.id}`} style={{borderLeftColor: '#d97757', background: '#d9775718'}}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{t.title || t.url || 'Claude tab'}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', t.title || `Claude tab · Port ${t.port}`); if (next?.trim()) { const target = document.querySelector(`[data-tab-label="${t.port}-${t.id}"]`); if (target) target.textContent = next.trim() } }}>✎</button><span>Port {t.port}</span></div>
+            const tabColor = p.tabColors?.[`${t.port}:${t.id}`] || '#d97757'
+            return <div className="detected-tab" key={`${t.port}-${t.id}`} style={{borderLeftColor: tabColor, backgroundColor: `${tabColor}18`}}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{t.title || t.url || 'Claude tab'}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', t.title || `Claude tab · Port ${t.port}`); if (next?.trim()) { const target = document.querySelector(`[data-tab-label="${t.port}-${t.id}"]`); if (target) target.textContent = next.trim() } }}>✎</button><span>Port {t.port}</span></div>
           })}
         </div></div>
       )}
