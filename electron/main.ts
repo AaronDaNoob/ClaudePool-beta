@@ -82,18 +82,25 @@ app.whenReady().then(async () => {
     if (!executable) return false
     // Use an incremental or random debugging port if 9222 is busy, or launch on 9222/next available
     const ports = [9222, 9223, 9224, 9225]
-    let chosenPort = 9222
+    let chosenPort: number | null = null
     for (const p of ports) {
       try {
-        const res = await requestText(`http://127.0.0.1:${p}/json/version`)
-        if (!res) { chosenPort = p; break }
+        await requestText(`http://127.0.0.1:${p}/json/version`)
       } catch {
         chosenPort = p
         break
       }
     }
+    if (chosenPort === null) return false
     const child = spawn(executable, [`--remote-debugging-port=${chosenPort}`, `--user-data-dir=${profile}`, '--new-window', 'https://claude.ai'], { detached: true, stdio: 'ignore', windowsHide: false })
     child.unref()
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      try {
+        const targets = await requestJson(`http://127.0.0.1:${chosenPort}/json`)
+        if (Array.isArray(targets)) return true
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
     return true
   })
   ipcMain.handle('bridge:discover-tabs', async event => {
