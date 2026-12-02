@@ -331,8 +331,8 @@ function App() {
             {sessions.map(s => (
               <button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} key={s.id} onClick={() => selectSession(s.id)}>
                 <span className={'status-dot ' + s.status} />
-                <span className="truncate">{s.label}</span>
-              </button>
+<span className="truncate">{s.label}</span><input type="color" className="session-color" value={s.color} aria-label={`Color ${s.label}`} onClick={event => event.stopPropagation()} onChange={event => setSessions(current => current.map(item => item.id === s.id ? { ...item, color: event.target.value } : item))} /><button type="button" className="session-rename" aria-label={`Rename ${s.label}`} onClick={(event) => { event.stopPropagation(); const next = window.prompt('Rename tab', s.label); if (next?.trim()) setSessions(current => current.map(item => item.id === s.id ? { ...item, label: next.trim() } : item)) }}>✎</button>
+               </button>
             ))}
           </div>
           <div className="sidebar-bottom">
