@@ -76,7 +76,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
 }
 
 export async function discoverTabs(): Promise<Array<{ port: number; tabs: Array<{ id: string; url?: string; title?: string; type?: string }> }>> {
-  const ports = [9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229]
+  const ports = [9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229, 9230]
   const results = await Promise.all(ports.map(async port => {
     const tabs = await listTabs(port)
     const publicTabs = tabs.map(({ webSocketDebuggerUrl, ...rest }) => rest)
@@ -143,7 +143,7 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
   if (!port) {
     const usedPorts = Object.values(map)
     port = 9222
-    while (usedPorts.includes(port) && port < 9235) {
+    while (usedPorts.includes(port) && port < 9230) {
       port++
     }
   }

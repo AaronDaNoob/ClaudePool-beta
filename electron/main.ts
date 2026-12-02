@@ -14,7 +14,7 @@ let tray: InstanceType<typeof Tray> | null = null
 let isQuitting = false
 let store: StoreInstance | null = null
 
-const allowedPorts = new Set([9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229])
+const allowedPorts = new Set([9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229, 9230])
 
 function isTrustedSender(event: Electron.IpcMainInvokeEvent): boolean {
   try {
