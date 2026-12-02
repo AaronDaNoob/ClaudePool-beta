@@ -14,7 +14,7 @@ import './polish.css'
 /* ───────────────────────── types ───────────────────────── */
 
 type Status = 'connected' | 'idle' | 'offline'
-type View = 'chat' | 'sessions' | 'routing' | 'settings'
+type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'settings'
 type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; tabLabels?: Record<string, string>; sendTab?: string; receiveTab?: string }
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
@@ -323,6 +323,7 @@ function App() {
           <NavItem icon={<MessageSquare size={17} />} label="Conversations" active={view === 'chat'} onClick={() => setView('chat')} show={sidebar} />
           <NavItem icon={<Users size={17} />} label="Sessions" active={view === 'sessions'} onClick={() => setView('sessions')} show={sidebar} />
           <NavItem icon={<Radio size={17} />} label="Routing" active={view === 'routing'} onClick={() => setView('routing')} show={sidebar} />
+           <NavItem icon={<Clock3 size={17} />} label="Usage" active={view === 'usage'} onClick={() => setView('usage')} show={sidebar} />
           {!sidebar && <NavItem icon={<Settings size={17} />} label="Settings" active={view === 'settings'} onClick={() => setView('settings')} show={false} />}
         </nav>
         {sidebar && <>
@@ -375,6 +376,7 @@ function App() {
         {view === 'sessions' && <SessionsView {...ctx} onRegister={() => setModal('register')} onScan={() => void scanBridge()} scanning={scanning}
           discovery={discovery} focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} />}
         {view === 'routing' && <RoutingView {...ctx} messages={messages} />}
+        {view === 'usage' && <UsageView discovery={discovery} usageMap={usageMap} focusTab={focusTab} />}
         {view === 'settings' && <SettingsView prefs={prefs} setPrefs={setPrefs} onReset={() => {
           if (!window.confirm('Reset all local sessions, conversations and settings?')) return
           setSessions(initialSessions); setMessages(initialMessages); setHistory({}); setPrefs(defaultPrefs); setActiveId('work'); toast('Local data reset')
@@ -623,6 +625,8 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return <button role="switch" aria-checked={on} aria-label={label} className={'toggle' + (on ? ' on' : '')} onClick={() => onChange(!on)}><i /></button>
 }
+function UsageView({discovery,usageMap,focusTab}:{discovery:Discovery;usageMap:Record<string,string>;focusTab:(port:number,tab:Tab)=>void}){const tabs=discovery.flatMap(item=>item.tabs.map(tab=>({port:item.port,tab})));return <div className="page"><div className="page-heading"><div><h1>Usage</h1><p>Usage, remaining messages, and reset information reported by each detected Claude tab.</p></div></div><div className="usage-grid">{tabs.length===0?<div className="empty-state"><h2>No Claude tabs detected</h2><p>Click Add Claude tab from Sessions to connect an account.</p></div>:tabs.map(item=>{const key=`${item.port}:${item.tab.id}`;return <div className="usage-card" key={key}><div className="usage-card-head"><div><strong>{item.tab.title||'Claude tab'}</strong><span>Port {item.port}</span></div><button className="secondary-btn" onClick={()=>focusTab(item.port,item.tab)}>Focus</button></div><div className="usage-value">{usageMap[key]||'Usage unavailable'}</div><div className="usage-meta">Updates automatically every 15 seconds. Cooldown/reset details appear when the tab exposes them.</div></div>})}</div></div>}
+
 function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: React.Dispatch<React.SetStateAction<Prefs>>; onReset: () => void }) {
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs(p => ({ ...p, [k]: v }))
   return (
