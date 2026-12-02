@@ -6,11 +6,12 @@
   --hover: #363029;
   --line: #423b32;
   --line-2: #5c5244;
-  --text: #f7f3ee;
-  --muted: #c9bcac;
-  --dim: #948775;
+  --text: #f4eee6;          /* Claude warm cream text */
+  --muted: #d0c2b2;         /* Warm muted text */
+  --dim: #a39480;           /* Secondary dim text */
   --fg-on: #fff;
-  --solid: #d97757;       /* Claude vibrant terracotta accent */
+  --solid: #cc785c;         /* Claude terracotta */
+  --accent: #e08b6e;        /* Lighter terracotta accent */
   --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   color-scheme: dark;
