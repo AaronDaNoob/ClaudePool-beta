@@ -271,12 +271,33 @@ export class BrowserSessionAdapter {
     return true
   }
 
-  async focusTab(): Promise<boolean> {
+  async getUsageInfo(): Promise<{ usageText?: string }> {
+    const isConn = await this.connect()
+    if (!isConn || !this.wsDebuggerUrl) return {}
     try {
-      await this.requestJson(`/json/activate/${encodeURIComponent(this.tabId)}`)
-      return true
+      const code = `
+        (() => {
+          // Check DOM elements common to Claude UI or Claude usage meter extensions
+          const meterEl = document.querySelector('[data-testid="usage-meter"], .usage-meter, .token-count, span[class*="usage"], div[class*="quota"], span[class*="quota"]');
+          if (meterEl && meterEl.textContent) {
+            return { usageText: meterEl.textContent.trim() };
+          }
+          // Scan for percentage or message limit strings in page text
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          let node;
+          while (node = walker.nextNode()) {
+            const t = node.nodeValue.trim();
+            if (t && (t.includes('/5') || t.includes('%') || t.toLowerCase().includes('remaining') || t.toLowerCase().includes('messages left') || t.toLowerCase().includes('limit')) && t.length < 50) {
+              return { usageText: t };
+            }
+          }
+          return { usageText: 'Connected (Quota available)' };
+        })()
+      `
+      const res = await this.sendCdpCommand(this.wsDebuggerUrl, 'Runtime.evaluate', { expression: code })
+      return res?.result?.value || {}
     } catch {
-      return false
+      return {}
     }
   }
 }

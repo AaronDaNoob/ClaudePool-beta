@@ -61,7 +61,25 @@ function App() {
   const [prefs, setPrefs] = useState<Prefs>(defaultPrefs)
   const [events, setEvents] = useState<AppEvent[]>([{ id: 'e0', text: 'Bridge started and listening on localhost', time: nowTime() }])
   const [unread, setUnread] = useState(1)
-  const [discovery, setDiscovery] = useState<Discovery>([])
+  const [usageMap, setUsageMap] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const fetchUsage = async () => {
+      if (!window.claudePool) return
+      for (const item of discovery) {
+        for (const t of item.tabs) {
+          try {
+            const res = await window.claudePool.getUsageInfo({ port: item.port, id: t.id })
+            if (res?.usageText) {
+              setUsageMap(m => ({ ...m, [`${item.port}:${t.id}`]: res.usageText! }))
+            }
+          } catch {}
+        }
+      }
+    }
+    void fetchUsage()
+    const t = setInterval(fetchUsage, 15000)
+    return () => clearInterval(t)
+  }, [discovery])
   const [scanning, setScanning] = useState(false)
   const [checking, setChecking] = useState(false)
   const [lastSync, setLastSync] = useState(Date.now())
@@ -530,7 +548,10 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
         <div className="integration-note"><Wifi size={18} /><div>
           <strong>{tabCount} Claude tab{tabCount === 1 ? '' : 's'} detected</strong>
           <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
-          {p.discovery.flatMap(i => i.tabs.map(t => <button className="detected-tab" key={`${i.port}-${t.id}`} onClick={() => p.focusTab(i.port, t)}><ExternalLink size={13} />{t.title || t.url || 'Claude tab'}<span>Port {i.port}</span></button>))}
+          {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
+            const usage = (p as any).usageMap?.[`${t.port}:${t.id}`]
+            return <button className="detected-tab" key={`${t.port}-${t.id}`} onClick={() => p.focusTab(t.port, t)}><ExternalLink size={13} />{t.title || t.url || 'Claude tab'} {usage ? `(${usage})` : ''}<span>Port {t.port}</span></button>
+          })}
         </div></div>
       )}
       <div className="integration-note"><ShieldCheck size={18} /><div><strong>Supported integration only</strong><p>ClaudePool does not access passwords, combine quotas, or automate consumer requests. The browser bridge only reports tabs you explicitly register and focus actions you approve.</p></div></div>
@@ -623,7 +644,8 @@ function RegisterModal({ discovery, onClose, onSubmit, onFocus }: { discovery: D
         {tabs.length > 0 && <label>Detected Claude tabs (select multiple)<div className="checkbox-list">{tabs.map(item => {
           const key = `${item.port}:${item.tab.id}`
           const checked = selectedTabs.includes(key)
-          return <label key={key} className="checkbox-item"><input type="checkbox" checked={checked} onChange={() => toggleTab(key)} /><span>{item.tab.title || item.tab.url || 'Claude tab'} · port {item.port}</span></label>
+          const usage = usageMap[key]
+          return <label key={key} className="checkbox-item"><input type="checkbox" checked={checked} onChange={() => toggleTab(key)} /><span>{item.tab.title || item.tab.url || 'Claude tab'} · port {item.port} {usage ? `(${usage})` : ''}</span></label>
         })}</div></label>}
         <label>Label<input autoFocus value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Work · Claude Pro" /></label>
         <label>Browser<select value={browser} onChange={e => setBrowser(e.target.value)}>{BROWSERS.map(b => <option key={b}>{b}</option>)}</select></label>

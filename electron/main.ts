@@ -126,11 +126,11 @@ app.whenReady().then(async () => {
     }
     return results
   })
-  ipcMain.handle('bridge:focus-tab', async (event, tab: { port: number; id: string; url?: string }) => {
-    if (!isTrustedSender(event)) return false
-    if (!Number.isInteger(tab?.port) || !allowedPorts.has(tab.port) || typeof tab?.id !== 'string' || tab.id.length > 512 || !/^[\w:.=-]+$/.test(tab.id)) return false
+  ipcMain.handle('bridge:get-usage', async (event, tab: { port: number; id: string }) => {
+    if (!isTrustedSender(event)) return {}
+    if (!Number.isInteger(tab?.port) || !allowedPorts.has(tab.port) || typeof tab?.id !== 'string') return {}
     const adapter = new BrowserSessionAdapter(tab.port, tab.id)
-    return await adapter.focusTab()
+    return await adapter.getUsageInfo()
   })
   ipcMain.handle('bridge:send-message', async (event, payload: { port: number; id: string; text: string }) => {
     if (!isTrustedSender(event)) return { ok: false, response: null, error: 'Unauthorized sender' }
