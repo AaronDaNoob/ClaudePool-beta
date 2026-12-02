@@ -6,6 +6,7 @@ ClaudePool is a secure, high-performance Windows Electron desktop application th
 
 - **Multi-Account Session Isolation:** Spin up and manage multiple isolated Chrome browser profiles (`--user-data-dir`) on dedicated remote debugging ports (`9222–9229`) so accounts never cross over.
 - **CDP Bridge Integration:** Discovers open Claude tabs, connects securely over WebSockets, targets ProseMirror `contenteditable` inputs using CDP `Input.insertText`, and observes real assistant responses in real time.
+- **Explicit tab routing:** Each session can choose separate Send and Receive Claude tabs. ClaudePool never silently routes a prompt to another account; unavailable selected tabs report an error.
 - **Robust Storage & Validation:** Atomic JSON file persistence under `%APPDATA%\ClaudePool`, robust payload validation, and corruption recovery.
 - **Warm Claude UI:** A polished, distraction-free warm dark-theme interface with markdown rendering, code highlighting, command palette (`Ctrl + K`), and system tray integration.
 
