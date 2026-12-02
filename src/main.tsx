@@ -514,7 +514,7 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
       <div className="page-heading">
         <div><h1>Sessions</h1><p>Registered browser profiles and their current availability.</p><div className="sync-status"><span className="live-dot"/> Auto-scanning every 5 seconds · {mins === 0 ? 'Synced just now' : `Synced ${mins}m ago`}</div></div>
         <div className="page-actions">
-          <button className="secondary-btn" onClick={p.onScan} disabled={p.scanning}><RefreshCw size={15} className={p.scanning ? 'spin' : ''} /> {p.scanning ? 'Checking…' : 'Add Claude tab'}</button>
+          <button className="secondary-btn" onClick={p.onScan} disabled={p.scanning}><Plus size={15} className={p.scanning ? 'spin' : ''} /> {p.scanning ? 'Opening…' : 'Add Claude tab'}</button>
           <button className="primary-btn" onClick={p.onRegister}><Plus size={16} /> Register session</button>
         </div>
       </div>
