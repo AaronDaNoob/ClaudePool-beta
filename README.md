@@ -1,20 +1,22 @@
 # ClaudePool Beta
 
-ClaudePool is a Windows Electron workspace for organizing independently authenticated Claude browser sessions in one interface.
+ClaudePool is a Windows Electron workspace for organizing independently authenticated Claude browser sessions in one clean, monochrome interface.
 
 > **Important:** ClaudePool does not combine subscription quotas, bypass account restrictions, collect credentials, or scrape Claude consumer pages. Browser access is limited to browser instances that you explicitly launch with a localhost Chrome DevTools Protocol (CDP) endpoint. Use only integrations and workflows you are authorized to use.
 
 ## Features
 
 - Electron + React + TypeScript desktop application
-- Premium dark workspace UI
+- Minimalist monochrome black/white/gray UI theme supporting dark and light modes (`:root[data-theme='light']`)
 - Separate conversation history per registered session
 - Manual session selector and routing priority controls
 - Session dashboard with browser/profile/status metadata
 - Localhost CDP discovery for Chrome and Edge Claude tabs
+- Multi-account session registration with multi-tab linking and usage quota metering
 - Activate/focus detected browser tabs from the app
-- Markdown rendering and syntax-highlighted code
-- Copy responses, stop generation, and start new conversations
+- Real CDP message injection (`Input.insertText`) into ProseMirror `contenteditable` editors and automatic submission
+- Markdown rendering and syntax-highlighted code with copy buttons
+- Command palette (`Ctrl+K`), help modal, notifications, and keyboard shortcuts
 - Local state persistence under `%APPDATA%\ClaudePool`
 - System tray support and `Ctrl+Shift+P` show/hide shortcut
 - Windows NSIS installer configuration
@@ -31,37 +33,15 @@ ClaudePool is a Windows Electron workspace for organizing independently authenti
 ```powershell
 cd C:\Users\Hp\Documents\coding\ClaudePool
 npm install
+$env:ELECTRON_RUN_AS_NODE=$null
 npm run dev
 ```
 
 The `dev` script starts Vite and Electron together.
 
-## Browser integration
+## Browser integration & Multi-Account Setup
 
-Launch a dedicated browser instance. Do not attach ClaudePool to a personal/default browser profile. Chrome and Edge may require a non-default user-data directory for remote debugging.
-
-### Microsoft Edge
-
-```powershell
-msedge.exe --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\ClaudePool\EdgeProfile"
-```
-
-### Google Chrome
-
-```powershell
-chrome.exe --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\ClaudePool\ChromeProfile"
-```
-
-Then:
-
-1. Log into Claude manually in the dedicated browser profile.
-2. Open a Claude tab.
-3. Open ClaudePool and go to **Sessions**.
-4. Select **Scan browsers**.
-5. Click a detected tab to activate it.
-6. Register and label the browser session for workspace use.
-
-ClaudePool currently uses CDP for discovery and tab activation. It does not invent tab status when no authorized debugging endpoint is available.
+Click **Add Claude tab** in ClaudePool to automatically spin up an isolated Chrome profile with remote debugging enabled (`--remote-debugging-port=9222`) and open `https://claude.ai`. Each time you add a tab, ClaudePool spawns a distinct profile and debug port so you can log into multiple independent Claude accounts simultaneously.
 
 ## Build
 
@@ -80,31 +60,9 @@ This type-checks the React and Electron projects and produces:
 npm run dist
 ```
 
-The NSIS installer is configured to be written to `release/`.
-
-If electron-builder cannot extract its Windows signing helper, enable Windows Developer Mode or run the packaging command from an elevated terminal. The application is configured for unsigned local builds.
-
-## Project structure
-
-```text
-ClaudePool/
-├─ electron/
-│  ├─ main.ts       Electron lifecycle, tray, CDP bridge, persistence
-│  ├─ preload.cts   Context-isolated renderer API
-│  └─ tsconfig.json
-├─ src/
-│  ├─ main.tsx      React application and UI workflows
-│  ├─ styles.css    Dark UI system and responsive layouts
-│  ├─ polish.css    Interaction, accessibility, and overlay polish
-│  └─ vite-env.d.ts Renderer bridge types
-├─ package.json
-├─ vite.config.ts
-└─ README.md
-```
-
 ## Security model
 
-- Renderer runs with `nodeIntegration: false` and `contextIsolation: true`.
+- Renderer runs with `nodeIntegration: false`, `contextIsolation: true`, and `sandbox: true`.
 - Browser discovery is restricted to `127.0.0.1` CDP endpoints on ports `9222–9225`.
 - Browser credentials remain in the browser profile.
 - State is stored locally and contains workspace metadata and conversation history.
@@ -112,4 +70,4 @@ ClaudePool/
 
 ## License
 
-This beta repository does not currently declare a license. Add a license before distributing ClaudePool publicly.
+This beta repository does not currently declare a license.
