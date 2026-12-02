@@ -180,16 +180,18 @@ function App() {
   const scanBridge = async () => {
     setScanning(true)
     try {
-      if (!window.claudePool) { await new Promise(r => setTimeout(r, 600)); setDiscovery([]); toast('Desktop bridge not available in this window') }
-      else {
+      if (!window.claudePool) {
+        toast('Desktop bridge not available in this window')
+      } else {
+        const profileId = `claude-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+        const opened = await window.claudePool.openLogin({ profileId })
+        if (opened) toast('Opened a new Chrome Claude login window — sign in there')
+        else toast('Could not open Chrome. Check that Google Chrome is installed.')
         const res = cleanDiscovery((await window.claudePool.discoverTabs()) || [])
         setDiscovery(res)
-        const n = res.reduce((c, i) => c + i.tabs.length, 0)
-        if (!n) { const opened = await window.claudePool.openLogin({ profileId: `claude-${Date.now().toString(36)}` }); toast(opened ? 'Opened a new Claude login window — sign in there' : 'Could not open the Claude login browser') }
-        else toast(`${n} Claude tab${n === 1 ? '' : 's'} found`)
       }
       setLastSync(Date.now())
-    } catch { toast('Scan failed — is the browser started with remote debugging?') }
+    } catch { toast('Could not open a new Chrome login window') }
     finally { setScanning(false) }
   }
 
