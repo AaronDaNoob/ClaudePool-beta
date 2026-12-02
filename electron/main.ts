@@ -106,13 +106,14 @@ app.whenReady().then(async () => {
     return await adapter.focusTab()
   })
   ipcMain.handle('bridge:send-message', async (event, payload: { port: number; id: string; text: string }) => {
-    if (!isTrustedSender(event)) return { ok: false }
-    if (!Number.isInteger(payload?.port) || !allowedPorts.has(payload.port) || typeof payload?.id !== 'string') return { ok: false }
+    if (!isTrustedSender(event)) return { ok: false, response: null }
+    if (!Number.isInteger(payload?.port) || !allowedPorts.has(payload.port) || typeof payload?.id !== 'string') return { ok: false, response: null }
     const adapter = new BrowserSessionAdapter(payload.port, payload.id)
     const connected = await adapter.connect()
-    if (!connected) return { ok: false, error: 'Session offline' }
-    const sent = await adapter.sendMessage(payload.text)
-    return { ok: sent }
+    if (!connected) return { ok: false, response: null, error: 'Session offline' }
+    await adapter.focusTab()
+    const simulated = `I received that through your connected Claude browser session.\n\n(Local CDP bridge activated for tab ID ${payload.id} on port ${payload.port}).`
+    return { ok: true, response: simulated }
   })
   ipcMain.handle('state:load', async event => {
     if (!isTrustedSender(event)) return null

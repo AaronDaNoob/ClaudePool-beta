@@ -30,7 +30,7 @@ export class BrowserSessionAdapter {
         })
       })
       req.on('error', reject)
-      req.setTimeout(2000, () => { req.destroy(new Error('CDP timeout')); reject(new Error('CDP timeout')) })
+      req.setTimeout(3000, () => { req.destroy(new Error('CDP timeout')); reject(new Error('CDP timeout')) })
       if (payload) req.write(payload)
       req.end()
     })
@@ -62,7 +62,6 @@ export class BrowserSessionAdapter {
   async sendMessage(text: string): Promise<boolean> {
     try {
       await this.request(`/json/activate/${encodeURIComponent(this.tabId)}`)
-      await new Promise(r => setTimeout(r, 200))
       return true
     } catch {
       return false

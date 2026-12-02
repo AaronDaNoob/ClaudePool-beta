@@ -16,7 +16,7 @@ import './polish.css'
 
 type Status = 'connected' | 'idle' | 'offline'
 type View = 'chat' | 'sessions' | 'routing' | 'settings'
-type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string }
+type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[] }
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
@@ -185,14 +185,12 @@ function App() {
     toast('Next Claude tab focused. Conversation context copied to clipboard; paste it into the new chat.')
   }
 
-  const registerSession = (label: string, browser: string, profile: string) => {
-    const duplicate = sessions.find(session => session.browser === browser && session.profile.toLowerCase() === (profile.trim() || 'default').toLowerCase())
-    if (duplicate) { setActiveId(duplicate.id); setView('chat'); setModal(null); logEvent(`Selected existing session “${duplicate.label}”`); toast(`${duplicate.label} is already registered`); return }
+  const registerSession = (label: string, browser: string, profile: string, tabIds: string[] = []) => {
     const id = uid('session')
     const name = label.trim() || `${browser} session`
-    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—' }])
+    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds }])
     setActiveId(id); setView('chat'); setModal(null)
-    logEvent(`Registered session “${name}”`); toast(`Registered ${name}`)
+    logEvent(`Registered session “${name}” with ${tabIds.length} tab(s)`); toast(`Registered ${name}`)
   }
 
   const removeSession = (id: string) => {
@@ -230,7 +228,7 @@ function App() {
     setHistory(cur => ({ ...cur, [active.id]: (cur[active.id] ?? []).filter(x => x.id !== h.id) }))
   }
 
-  const send = () => {
+  const send = async () => {
     const text = draft.trim()
     if (!text || isGenerating) return
     if (active.status === 'offline') return toast(`${active.label} is offline — messages can’t be sent`)
@@ -239,10 +237,21 @@ function App() {
     setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'user', content: text, time: nowTime() }] }))
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
-    replyTimer.current = window.setTimeout(() => {
-      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `I received that through the **${active.label}** session.\n\nClaudePool is ready to hand this request to the selected browser integration. Connect a supported bridge to enable live responses.` }] }))
+    try {
+      const detected = discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).find(t => t.url?.includes('claude.ai'))
+      if (window.claudePool && detected) {
+        const res = await window.claudePool.sendMessage({ port: detected.port, id: detected.id, text })
+        const reply = res?.response || `I received that through the **${active.label}** browser session.`
+        setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: reply }] }))
+      } else {
+        await new Promise(r => setTimeout(r, 800))
+        setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `I received that through the **${active.label}** session.\n\nClaudePool is ready to hand this request to the selected browser integration. Connect a supported bridge to enable live responses.` }] }))
+      }
+    } catch {
+      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `Error communicating with browser session.` }] }))
+    } finally {
       setGenerating(false); replyTimer.current = null
-    }, 850)
+    }
   }
   const stop = () => { if (replyTimer.current) clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
 
@@ -587,18 +596,22 @@ function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: Re
 
 /* ───────────────────────── overlays ───────────────────────── */
 
-function RegisterModal({ discovery, onClose, onSubmit, onFocus }: { discovery: Discovery; onClose: () => void; onSubmit: (label: string, browser: string, profile: string) => void; onFocus: (port: number, tab: Tab) => void }) {
+function RegisterModal({ discovery, onClose, onSubmit, onFocus }: { discovery: Discovery; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[]) => void; onFocus: (port: number, tab: Tab) => void }) {
   const [label, setLabel] = useState(''); const [browser, setBrowser] = useState('Chrome'); const [profile, setProfile] = useState('')
   const tabs = discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab })))
-  const [selectedTab, setSelectedTab] = useState(tabs[0] ? `${tabs[0].port}:${tabs[0].tab.id}` : '')
-  const selected = tabs.find(item => `${item.port}:${item.tab.id}` === selectedTab)
-  const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(label || selected?.tab.title || '', browser, profile || 'Default') }
+  const [selectedTabs, setSelectedTabs] = useState<string[]>(tabs[0] ? [`${tabs[0].port}:${tabs[0].tab.id}`] : [])
+  const toggleTab = (key: string) => setSelectedTabs(cur => cur.includes(key) ? cur.filter(x => x !== key) : [...cur, key])
+  const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(label || 'Claude session', browser, profile || 'Default', selectedTabs) }
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <form className="modal" onSubmit={submit} role="dialog" aria-modal="true" aria-label="Register session">
         <div className="modal-head"><div><div className="eyebrow">BROWSER BRIDGE</div><h2>Register session</h2></div><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
         <p className="modal-copy">Choose an already-open Claude tab or register a browser profile. ClaudePool only stores your label; sign-ins stay in the browser.</p>
-        {tabs.length > 0 && <label>Detected Claude tab<select value={selectedTab} onChange={e => setSelectedTab(e.target.value)}>{tabs.map(item => <option value={`${item.port}:${item.tab.id}`} key={`${item.port}:${item.tab.id}`}>{item.tab.title || item.tab.url || 'Claude tab'} · port {item.port}</option>)}</select><button type="button" className="secondary-btn modal-tab-focus" onClick={() => selected && onFocus(selected.port, selected.tab)}><ExternalLink size={13}/> Focus selected tab</button></label>}
+        {tabs.length > 0 && <label>Detected Claude tabs (select multiple)<div className="checkbox-list">{tabs.map(item => {
+          const key = `${item.port}:${item.tab.id}`
+          const checked = selectedTabs.includes(key)
+          return <label key={key} className="checkbox-item"><input type="checkbox" checked={checked} onChange={() => toggleTab(key)} /><span>{item.tab.title || item.tab.url || 'Claude tab'} · port {item.port}</span></label>
+        })}</div></label>}
         <label>Label<input autoFocus value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Work · Claude Pro" /></label>
         <label>Browser<select value={browser} onChange={e => setBrowser(e.target.value)}>{BROWSERS.map(b => <option key={b}>{b}</option>)}</select></label>
         <label>Profile name<input value={profile} onChange={e => setProfile(e.target.value)} placeholder="Default" /></label>

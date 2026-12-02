@@ -5,6 +5,6 @@ interface Window {
     loadState: () => Promise<unknown>
     saveState: (state: unknown) => Promise<boolean>
     focusTab: (tab: { port: number; id: string; url?: string }) => Promise<boolean>
-    sendMessage: (payload: { port: number; id: string; text: string }) => Promise<{ ok: boolean; error?: string }>
+    sendMessage: (payload: { port: number; id: string; text: string }) => Promise<{ ok: boolean; response?: string; error?: string }>
   }
 }
