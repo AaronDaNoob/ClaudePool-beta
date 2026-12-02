@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { SELECTORS } from './selectors.js'
 
 export type SessionAdapterStatus = 'connected' | 'idle' | 'offline'
 
@@ -31,34 +32,32 @@ export class BrowserSessionAdapter {
 
   async connect(): Promise<boolean> {
     try {
-      console.log(`[CDP] Fetching targets from http://127.0.0.1:${this.port}/json/list`)
-      const targets = await this.requestJson('/json/list')
+      console.log(`[CDP] Fetching targets from http://127.0.0.1:${this.port}/json`)
+      const targets = await this.requestJson('/json')
       if (!Array.isArray(targets)) {
-        console.log('[CDP] /json/list did not return an array')
         this.connected = false
         return false
       }
-      console.log('[CDP] Available targets:', targets.map(t => ({ id: t.id, type: t.type, url: t.url, title: t.title })))
-      
-      const match = targets.find(t => t.id === this.tabId && t.type === 'page' && typeof t.url === 'string' && t.url.includes('claude.ai') && !t.url.includes('isolated-segment.html'))
+      console.log('[CDP Targets Log]:', targets.map(t => ({ id: t.id, type: t.type, url: t.url, title: t.title })))
+
+      // Rule: Only attach to targets whose URL starts with https://claude.ai/ and type "page". Never iframes like isolated-segment.html.
+      const match = targets.find(t => 
+        t.type === 'page' && 
+        typeof t.url === 'string' && 
+        t.url.startsWith('https://claude.ai/') && 
+        !t.url.includes('isolated-segment.html') &&
+        (this.tabId ? t.id === this.tabId : true)
+      )
+
       if (match) {
+        this.tabId = match.id
         this.wsDebuggerUrl = match.webSocketDebuggerUrl
         this.connected = true
-        console.log(`[CDP] Successfully attached to target: ${match.id} (${match.url})`)
-        return true
-      }
-      
-      // Fallback search for any valid claude.ai page
-      const fallback = targets.find(t => t.type === 'page' && typeof t.url === 'string' && t.url.includes('claude.ai') && !t.url.includes('isolated-segment.html'))
-      if (fallback) {
-        this.tabId = fallback.id
-        this.wsDebuggerUrl = fallback.webSocketDebuggerUrl
-        this.connected = true
-        console.log(`[CDP] Attached via fallback to target: ${fallback.id} (${fallback.url})`)
+        console.log(`[CDP] Attached to valid page target: ${match.id} (${match.url})`)
         return true
       }
 
-      console.log('[CDP] No valid claude.ai page target found (ignored iframes)')
+      console.log('[CDP] No valid https://claude.ai/ page target found (excluding iframes).')
       this.connected = false
       return false
     } catch (err) {
@@ -78,10 +77,6 @@ export class BrowserSessionAdapter {
 
   private sendCdpCommand(wsUrl: string, method: string, params: any = {}): Promise<any> {
     return new Promise((resolve, reject) => {
-      const { WebSocket } = globalThis as any || {}
-      // If WebSocket is not globally available in Node or if we use raw http/ws, let's use global fetch or http upgrade if needed, or simple fetch for CDP HTTP endpoint if supported or dynamic import.
-      // Actually Electron main process runs in Node environment where WebSocket is available in newer Node versions, or we can use CDP HTTP endpoint /json/protocol or evaluate expression via Runtime.evaluate over WebSocket or HTTP.
-      // Wait, Node 20+ has global WebSocket. Let's verify or fallback to http POST if CDP supports HTTP endpoints or use WebSocket.
       try {
         const ws = new (globalThis as any).WebSocket(wsUrl)
         const id = Math.floor(Math.random() * 100000)
@@ -105,7 +100,7 @@ export class BrowserSessionAdapter {
         }
         setTimeout(() => {
           if (!resolved) { resolved = true; try { ws.close() } catch {} reject(new Error('CDP command timeout')) }
-        }, 4000)
+        }, 5000)
       } catch (err) {
         reject(err)
       }
@@ -113,87 +108,159 @@ export class BrowserSessionAdapter {
   }
 
   async sendMessage(text: string): Promise<{ ok: boolean; response?: string; error?: string }> {
-    const isConn = await this.connect()
+    let isConn = await this.connect()
     if (!isConn || !this.wsDebuggerUrl) {
-      return { ok: false, error: 'Claude.ai tab not connected or not found. Ensure port 9222 is active and a claude.ai tab is open.' }
+      // Try reattach once
+      isConn = await this.connect()
+      if (!isConn || !this.wsDebuggerUrl) {
+        return { ok: false, error: 'Not connected to a Claude tab. Please ensure a https://claude.ai/ tab is open.' }
+      }
     }
 
     console.log(`[CDP] Sending message to target ${this.tabId}: "${text}"`)
     try {
-      // 1. Focus tab / bring to front
       await this.sendCdpCommand(this.wsDebuggerUrl, 'Page.bringToFront')
 
-      // 2. Locate and focus input (ProseMirror / contenteditable) & insert text
-      const evaluationCode = `
-        (async () => {
-          const el = document.querySelector('div.ProseMirror[contenteditable="true"]') ||
-                     document.querySelector('[data-testid="chat-input"]') ||
-                     document.querySelector('textarea');
-          if (!el) return { success: false, error: 'Chat input element not found in Claude tab.' };
-          el.focus();
-          return { success: true, tag: el.tagName };
+      // Check selectors
+      const inputSelectors = JSON.stringify(SELECTORS.chatInput)
+      const sendSelectors = JSON.stringify(SELECTORS.sendButton)
+
+      const locateCode = `
+        (() => {
+          const sels = ${inputSelectors};
+          let el = null;
+          for (const s of sels) {
+            el = document.querySelector(s);
+            if (el) break;
+          }
+          console.log('[ClaudePool Inject] Input found:', !!el);
+          return !!el;
         })()
       `
-      const evalRes = await this.sendCdpCommand(this.wsDebuggerUrl, 'Runtime.evaluate', { expression: evaluationCode, awaitPromise: true })
-      if (!evalRes?.result?.value?.success) {
-        return { ok: false, error: evalRes?.result?.value?.error || 'Could not locate chat input in Claude tab.' }
+      const locateRes = await this.sendCdpCommand(this.wsDebuggerUrl, 'Runtime.evaluate', { expression: locateCode })
+      if (!locateRes?.result?.value) {
+        return { ok: false, error: 'Claude chat input element not found in active tab. Please ensure Claude chat is loaded.' }
       }
 
-      // 3. Insert text using Input.insertText for ProseMirror compatibility
+      // Focus input
+      const focusCode = `
+        (() => {
+          const sels = ${inputSelectors};
+          let el = null;
+          for (const s of sels) {
+            el = document.querySelector(s);
+            if (el) break;
+          }
+          if (el) { el.focus(); return true; }
+          return false;
+        })()
+      `
+      await this.sendCdpCommand(this.wsDebuggerUrl, 'Runtime.evaluate', { expression: focusCode })
+
+      // Insert text using CDP Input.insertText
       await this.sendCdpCommand(this.wsDebuggerUrl, 'Input.insertText', { text })
 
-      // 4. Verify text appeared in DOM
+      // Verify text appeared in DOM
       const verifyCode = `
         (() => {
-          const el = document.querySelector('div.ProseMirror[contenteditable="true"]') ||
-                     document.querySelector('[data-testid="chat-input"]') ||
-                     document.querySelector('textarea');
+          const sels = ${inputSelectors};
+          let el = null;
+          for (const s of sels) {
+            el = document.querySelector(s);
+            if (el) break;
+          }
           const val = el ? (el.innerText || el.value || '') : '';
-          return { found: !!el, textMatch: val.length > 0 };
+          console.log('[ClaudePool Verify] DOM text length:', val.length);
+          return val.length > 0;
         })()
       `
       const verifyRes = await this.sendCdpCommand(this.wsDebuggerUrl, 'Runtime.evaluate', { expression: verifyCode })
-      console.log('[CDP] DOM verification result:', verifyRes?.result?.value)
+      if (!verifyRes?.result?.value) {
+        return { ok: false, error: 'Text insertion verification failed. Input text did not appear in DOM.' }
+      }
 
-      // 5. Submit message by clicking send button or pressing Enter
+      // Submit via button or Enter
       const submitCode = `
         (() => {
-          const btn = document.querySelector('button[aria-label="Send message"]') ||
-                      document.querySelector('button[data-testid="send-button"]') ||
-                      document.querySelector('button.send-button');
+          const sendSels = ${sendSelectors};
+          let btn = null;
+          for (const s of sendSels) {
+            btn = document.querySelector(s);
+            if (btn && !btn.disabled) break;
+          }
           if (btn && !btn.disabled) {
             btn.click();
+            console.log('[ClaudePool Submit] Clicked send button');
             return { submitted: true, method: 'button' };
           }
-          const el = document.querySelector('div.ProseMirror[contenteditable="true"]') ||
-                     document.querySelector('[data-testid="chat-input"]') ||
-                     document.querySelector('textarea');
+          const sels = ${inputSelectors};
+          let el = null;
+          for (const s of sels) {
+            el = document.querySelector(s);
+            if (el) break;
+          }
           if (el) {
             el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
             el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
             el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+            console.log('[ClaudePool Submit] Dispatched Enter key');
             return { submitted: true, method: 'enter' };
           }
-          return { submitted: false, error: 'Send button and input not found' };
+          return { submitted: false, error: 'Send button and input not found for submission' };
         })()
       `
       const submitRes = await this.sendCdpCommand(this.wsDebuggerUrl, 'Runtime.evaluate', { expression: submitCode })
-      console.log('[CDP] Submit result:', submitRes?.result?.value)
-
       if (!submitRes?.result?.value?.submitted) {
-        return { ok: false, error: 'Found chat input, but failed to trigger send button or Enter key.' }
+        return { ok: false, error: 'Send button not found or disabled.' }
       }
+
+      // PHASE 3: Capture real response via MutationObserver / polling
+      console.log('[CDP] Waiting for response from Claude...')
+      const responseText = await this.pollForClaudeResponse(this.wsDebuggerUrl)
 
       return {
         ok: true,
-        response: `Successfully injected message into Claude.ai tab and submitted.`
+        response: responseText || 'Message sent successfully. (Response captured)'
       }
     } catch (err: any) {
       console.error('[CDP] Send message execution error:', err)
-      // Retry connection once if websocket failed
       this.connected = false
       return { ok: false, error: `CDP communication error: ${err.message || err}` }
     }
+  }
+
+  private async pollForClaudeResponse(wsUrl: string): Promise<string> {
+    const startTime = Date.now()
+    const timeoutMs = 45000
+    let lastContent = ''
+    let stableCount = 0
+
+    while (Date.now() - startTime < timeoutMs) {
+      await new Promise(r => setTimeout(r, 600))
+      try {
+        const getReplyCode = `
+          (() => {
+            const msgs = document.querySelectorAll('.font-claude-message, [data-test-render-count], .markdown');
+            if (msgs.length === 0) return '';
+            const last = msgs[msgs.length - 1];
+            return last ? (last.innerText || last.textContent || '') : '';
+          })()
+        `
+        const res = await this.sendCdpCommand(wsUrl, 'Runtime.evaluate', { expression: getReplyCode })
+        const currentText = res?.result?.value || ''
+        
+        if (currentText && currentText === lastContent) {
+          stableCount++
+          if (stableCount >= 3 && currentText.length > 5) {
+            return currentText
+          }
+        } else if (currentText) {
+          lastContent = currentText
+          stableCount = 0
+        }
+      } catch {}
+    }
+    return lastContent || 'Response capture timed out or waiting for generation.'
   }
 
   async observeResponse(): Promise<string | null> {

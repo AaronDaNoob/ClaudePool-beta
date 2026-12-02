@@ -99,16 +99,21 @@ app.whenReady().then(async () => {
     const seenIds = new Set<string>()
     for (const port of ports) {
       try {
-        const tabs = await requestJson(`http://127.0.0.1:${port}/json/list`)
-        if (Array.isArray(tabs)) {
-          const validTabs = tabs
-            .filter((tab: any) => tab?.type === 'page' && typeof tab?.url === 'string' && /claude\.ai/i.test(tab.url) && !/isolated-segment\.html/i.test(tab.url))
-            .filter((tab: any) => {
-              if (seenIds.has(tab.id)) return false
-              seenIds.add(tab.id)
+        const targets = await requestJson(`http://127.0.0.1:${port}/json`)
+        if (Array.isArray(targets)) {
+          const validTabs = targets
+            .filter((t: any) => 
+              t?.type === 'page' && 
+              typeof t?.url === 'string' && 
+              t.url.startsWith('https://claude.ai/') && 
+              !/isolated-segment\.html/i.test(t.url)
+            )
+            .filter((t: any) => {
+              if (seenIds.has(t.id)) return false
+              seenIds.add(t.id)
               return true
             })
-            .map((tab: any) => ({ id: tab.id, url: tab.url, title: tab.title, type: tab.type }))
+            .map((t: any) => ({ id: t.id, url: t.url, title: t.title, type: t.type }))
           if (validTabs.length > 0) {
             results.push({ port, tabs: validTabs })
           }
