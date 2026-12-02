@@ -185,7 +185,7 @@ function App() {
         const res = cleanDiscovery((await window.claudePool.discoverTabs()) || [])
         setDiscovery(res)
         const n = res.reduce((c, i) => c + i.tabs.length, 0)
-        if (!n) { const opened = await window.claudePool.openLogin(); toast(opened ? 'Opened a Claude login tab — sign in, then scan again' : 'Could not open the Claude login browser') }
+        if (!n) { const opened = await window.claudePool.openLogin({ profileId: `claude-${Date.now().toString(36)}` }); toast(opened ? 'Opened a new Claude login window — sign in there' : 'Could not open the Claude login browser') }
         else toast(`${n} Claude tab${n === 1 ? '' : 's'} found`)
       }
       setLastSync(Date.now())
