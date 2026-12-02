@@ -71,15 +71,7 @@ app.whenReady().then(async () => {
   globalShortcut.register('Control+Shift+P', () => { if (win?.isVisible()) win.hide(); else win?.show() })
   ipcMain.handle('bridge:open-login', async event => {
     if (!isTrustedSender(event)) return false
-    try {
-      const existing = await requestJson('http://127.0.0.1:9222/json/list')
-      if (Array.isArray(existing)) {
-        const claudeTab = existing.find((tab: any) => typeof tab?.url === 'string' && /claude\.ai/i.test(tab.url))
-        if (claudeTab?.id) { await requestText(`http://127.0.0.1:9222/json/activate/${encodeURIComponent(claudeTab.id)}`); return true }
-        await createCdpTab(9222, 'https://claude.ai'); return true
-      }
-    } catch {}
-    const profile = path.join(app.getPath('userData'), 'ChromeProfile')
+    const profile = path.join(app.getPath('userData'), `ChromeProfile_${Date.now()}`)
     await fs.mkdir(profile, { recursive: true })
     const candidates = [
       path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
@@ -88,7 +80,19 @@ app.whenReady().then(async () => {
     ]
     const executable = candidates.find(candidate => fsSync.existsSync(candidate))
     if (!executable) return false
-    const child = spawn(executable, ['--remote-debugging-port=9222', `--user-data-dir=${profile}`, '--new-window', 'https://claude.ai'], { detached: true, stdio: 'ignore', windowsHide: false })
+    // Use an incremental or random debugging port if 9222 is busy, or launch on 9222/next available
+    const ports = [9222, 9223, 9224, 9225]
+    let chosenPort = 9222
+    for (const p of ports) {
+      try {
+        const res = await requestText(`http://127.0.0.1:${p}/json/version`)
+        if (!res) { chosenPort = p; break }
+      } catch {
+        chosenPort = p
+        break
+      }
+    }
+    const child = spawn(executable, [`--remote-debugging-port=${chosenPort}`, `--user-data-dir=${profile}`, '--new-window', 'https://claude.ai'], { detached: true, stdio: 'ignore', windowsHide: false })
     child.unref()
     return true
   })
