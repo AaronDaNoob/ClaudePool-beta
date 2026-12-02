@@ -15,7 +15,7 @@ import './polish.css'
 
 type Status = 'connected' | 'idle' | 'offline'
 type View = 'chat' | 'sessions' | 'routing' | 'settings'
-type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; sendTab?: string; receiveTab?: string }
+type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; tabLabels?: Record<string, string>; sendTab?: string; receiveTab?: string }
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
@@ -229,7 +229,7 @@ function App() {
   const registerSession = (label: string, browser: string, profile: string, tabIds: string[] = []) => {
     const id = uid('session')
     const name = label.trim() || `${browser} session`
-    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, sendTab: tabIds[0], receiveTab: tabIds[0] }])
+    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, tabLabels: {}, sendTab: tabIds[0], receiveTab: tabIds[0] }])
     setActiveId(id); setView('chat'); setModal(null)
     logEvent(`Registered session “${name}” with ${tabIds.length} tab(s)`); toast(`Registered ${name}`)
   }
@@ -381,7 +381,7 @@ function App() {
         }} />}
       </main>
 
-      {modal === 'register' && <RegisterModal discovery={discovery} usageMap={usageMap} onClose={() => setModal(null)} onSubmit={registerSession} onFocus={focusTab} />}
+      {modal === 'register' && <RegisterModal discovery={discovery} usageMap={usageMap} onClose={() => setModal(null)} onSubmit={(label, browser, profile, tabIds, tabLabels) => { registerSession(label, browser, profile, tabIds); setSessions(current => current.map(session => session.label === (label || 'Claude session') ? { ...session, tabLabels } : session)) }} onFocus={focusTab} />}
       {modal === 'help' && <HelpModal onClose={() => setModal(null)} />}
       {modal === 'palette' && <PaletteModal onClose={() => setModal(null)} items={[
         ...(['chat', 'sessions', 'routing', 'settings'] as View[]).map(v => ({ id: 'v-' + v, label: `Go to ${v === 'chat' ? 'Conversations' : v[0].toUpperCase() + v.slice(1)}`, hint: 'View', run: () => setView(v) })),
@@ -647,13 +647,13 @@ function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: Re
 
 /* ───────────────────────── overlays ───────────────────────── */
 
-function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { discovery: Discovery; usageMap: Record<string, string>; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[]) => void; onFocus: (port: number, tab: Tab) => void }) {
+function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { discovery: Discovery; usageMap: Record<string, string>; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[], tabLabels: Record<string, string>) => void; onFocus: (port: number, tab: Tab) => void }) {
   const [label, setLabel] = useState(''); const [browser, setBrowser] = useState('Chrome'); const [profile, setProfile] = useState('')
   const tabs = discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab })))
   const [selectedTabs, setSelectedTabs] = useState<string[]>(tabs[0] ? [`${tabs[0].port}:${tabs[0].tab.id}`] : [])
   const [tabLabels, setTabLabels] = useState<Record<string, string>>({})
   const toggleTab = (key: string) => setSelectedTabs(cur => cur.includes(key) ? cur.filter(x => x !== key) : [...cur, key])
-  const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(label || 'Claude session', browser, profile || 'Default', selectedTabs) }
+  const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(label || 'Claude session', browser, profile || 'Default', selectedTabs, tabLabels) }
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <form className="modal" onSubmit={submit} role="dialog" aria-modal="true" aria-label="Register session">
