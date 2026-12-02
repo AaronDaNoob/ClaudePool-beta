@@ -1,73 +1,32 @@
-# ClaudePool Beta
+# ClaudePool
 
-ClaudePool is a Windows Electron workspace for organizing independently authenticated Claude browser sessions in one clean, monochrome interface.
+ClaudePool is a secure, high-performance Windows Electron desktop application that provides a unified interface for managing multiple independently authenticated Claude browser sessions via the Chrome DevTools Protocol (CDP).
 
-> **Important:** ClaudePool does not combine subscription quotas, bypass account restrictions, collect credentials, or scrape Claude consumer pages. Browser access is limited to browser instances that you explicitly launch with a localhost Chrome DevTools Protocol (CDP) endpoint. Use only integrations and workflows you are authorized to use.
+## Key Features
 
-## Features
+- **Multi-Account Session Isolation:** Spin up and manage multiple isolated Chrome browser profiles (`--user-data-dir`) on dedicated remote debugging ports (`9222–9229`) so accounts never cross over.
+- **CDP Bridge Integration:** Discovers open Claude tabs, connects securely over WebSockets, targets ProseMirror `contenteditable` inputs using CDP `Input.insertText`, and observes real assistant responses in real time.
+- **Robust Storage & Validation:** Atomic JSON file persistence under `%APPDATA%\ClaudePool`, robust payload validation, and corruption recovery.
+- **Warm Claude UI:** A polished, distraction-free warm dark-theme interface with markdown rendering, code highlighting, command palette (`Ctrl + K`), and system tray integration.
 
-- Electron + React + TypeScript desktop application
-- Minimalist monochrome black/white/gray UI theme supporting dark and light modes (`:root[data-theme='light']`)
-- Separate conversation history per registered session
-- Manual session selector and routing priority controls
-- Session dashboard with browser/profile/status metadata
-- Localhost CDP discovery for Chrome and Edge Claude tabs
-- Multi-account session registration with multi-tab linking and usage quota metering
-- Activate/focus detected browser tabs from the app
-- Real CDP message injection (`Input.insertText`) into ProseMirror `contenteditable` editors and automatic submission
-- Markdown rendering and syntax-highlighted code with copy buttons
-- Command palette (`Ctrl+K`), help modal, notifications, and keyboard shortcuts
-- Local state persistence under `%APPDATA%\ClaudePool`
-- System tray support and `Ctrl+Shift+P` show/hide shortcut
-- Windows NSIS installer configuration
+## Development & Build Commands
 
-## Requirements
+- **Install dependencies:** `npm install`
+- **Run in development mode:** `npm run dev`
+- **Typecheck code:** `npm run typecheck`
+- **Run unit tests:** `npm run test`
+- **Run e2e tests:** `npm run test:e2e`
+- **Diagnose active CDP tabs:** `npm run diagnose`
+- **Build application bundle:** `npm run build:all`
+- **Package Windows NSIS installer:** `npm run dist`
 
-- Windows 10 or later
-- Node.js 20+ recommended
-- npm
-- Chrome or Edge launched with a dedicated user-data directory and localhost CDP port
+## Linking a Session
 
-## Development
+1. Open ClaudePool and navigate to **Sessions**.
+2. Click **Add Claude tab** to launch a dedicated Chrome instance signed into Claude.
+3. Sign in to your Claude account in the opened window.
+4. ClaudePool automatically discovers the tab and links it to your workspace session.
 
-```powershell
-cd C:\Users\Hp\Documents\coding\ClaudePool
-npm install
-$env:ELECTRON_RUN_AS_NODE=$null
-npm run dev
-```
+## Selectors & Overrides
 
-The `dev` script starts Vite and Electron together.
-
-## Browser integration & Multi-Account Setup
-
-Click **Add Claude tab** in ClaudePool to automatically spin up an isolated Chrome profile with remote debugging enabled (`--remote-debugging-port=9222`) and open `https://claude.ai`. Each time you add a tab, ClaudePool spawns a distinct profile and debug port so you can log into multiple independent Claude accounts simultaneously.
-
-## Build
-
-```powershell
-npm run build
-```
-
-This type-checks the React and Electron projects and produces:
-
-- `dist-web/` — renderer bundle
-- `dist-electron/` — Electron main/preload bundle
-
-## Windows installer
-
-```powershell
-npm run dist
-```
-
-## Security model
-
-- Renderer runs with `nodeIntegration: false`, `contextIsolation: true`, and `sandbox: true`.
-- Browser discovery is restricted to `127.0.0.1` CDP endpoints on ports `9222–9225`.
-- Browser credentials remain in the browser profile.
-- State is stored locally and contains workspace metadata and conversation history.
-- External tab activation validates the target tab ID and localhost CDP port.
-
-## License
-
-This beta repository does not currently declare a license.
+ClaudePool locates chat inputs, send buttons, and assistant response containers via robust candidate selectors defined in `electron/bridge/claude-dom.ts`. If Claude updates its DOM structure, you can supply custom overrides without rebuilding by placing a `selectors.override.json` file inside your application data directory (`%APPDATA%\ClaudePool\selectors.override.json`).
