@@ -206,7 +206,7 @@ export class BrowserSessionAdapter {
 
   async focusTab(): Promise<boolean> {
     try {
-      await this.request(`/json/activate/${encodeURIComponent(this.tabId)}`)
+      await this.requestJson(`/json/activate/${encodeURIComponent(this.tabId)}`)
       return true
     } catch {
       return false
