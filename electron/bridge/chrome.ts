@@ -127,7 +127,8 @@ export function findBrowser(): string | null {
 }
 
 export async function openLogin(userDataDir: string, profileId = 'default'): Promise<boolean> {
-  const browserPath = findBrowser()
+  // Check if browser path exists
+  console.log('[openLogin] browserPath:', browserPath)
   if (!browserPath) return false
 
   const profilesJsonPath = path.join(userDataDir, 'profiles.json')
@@ -140,16 +141,15 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
 
   let port = map[profileId]
   if (!port) {
-    // Allocate deterministically starting at 9222
     const usedPorts = Object.values(map)
     port = 9222
     while (usedPorts.includes(port) && port < 9235) {
       port++
     }
-    map[profileId] = port
-    await fs.mkdir(userDataDir, { recursive: true })
-    await fs.writeFile(profilesJsonPath, JSON.stringify(map, null, 2), 'utf8')
   }
+  map[profileId] = port
+  await fs.mkdir(userDataDir, { recursive: true })
+  await fs.writeFile(profilesJsonPath, JSON.stringify(map, null, 2), 'utf8')
 
   // Check if port already has a matching claude tab
   const existingTabs = await listTabs(port)
@@ -172,7 +172,9 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
   ]
 
   try {
-    const child = spawn(browserPath, args, { detached: true, stdio: 'ignore' })
+    console.log('[openLogin] launching browser on port', port, 'profile', profileId)
+    const child = spawn(browserPath, args, { detached: true, stdio: 'ignore', windowsHide: false })
+    child.on('error', error => console.error('[openLogin] spawn error', error))
     child.unref()
 
     // Poll for a claude.ai tab every 500 ms for up to 12 s
