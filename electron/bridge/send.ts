@@ -1,5 +1,5 @@
 import { withSession } from './cdp.js'
-import { getSelectors } from './claude-dom.js'
+import { getSelectors, BANNER_PATTERNS, isVisibleBannerScript } from './claude-dom.js'
 import { domToMarkdown } from './markdown.js'
 
 // Serialize operations per tab with a queue so two concurrent sends never interleave
@@ -27,22 +27,12 @@ export async function sendMessage(opts: SendMessageOptions): Promise<{ ok: boole
       const selectors = await getSelectors(opts.userDataDir)
 
       // 1. Check page for login/challenge or limit banners
-      const checkCode = `
-        (() => {
-          const text = document.body.innerText || '';
-          if (/Log in to Claude|Verify you are human|Just a moment/i.test(text) || location.pathname.includes('/login')) {
-            return { error: 'Not signed in to Claude in this tab' };
-          }
-          if (/usage limit|rate limit|too many requests|something went wrong|try again later|message limit/i.test(text)) {
-            return { error: 'Claude usage limit or error banner detected on page' };
-          }
-          return { ok: true };
-        })()
-      `
+      const checkCode = `(() => ({ login: /Log in to Claude|Verify you are human|Just a moment/i.test(document.body.innerText || '') || location.pathname.includes('/login') }))()`
       const checkRes = await session.evaluate(checkCode)
-      if (checkRes?.error) {
-        return { ok: false, error: checkRes.error, tabId: usedTabId }
-      }
+      if (checkRes?.login) return { ok: false, error: 'Not signed in to Claude in this tab', tabId: usedTabId }
+      const baseline = await session.evaluate(`(() => Array.from(document.querySelectorAll('[role="alert"],[aria-live="assertive"],[data-testid*="error"],[data-testid*="limit"]')).map(e => (e.innerText || '').trim()).filter(Boolean))()`)
+      const sentAt = Date.now()
+      console.log(`[CDP] Message send started at ${new Date(sentAt).toISOString()}; baseline banners: ${JSON.stringify(baseline)}`)
 
       // 2. If stop button is present, wait up to 60s for it to disappear
       const stopSels = selectors.stop
@@ -198,9 +188,22 @@ export async function sendMessage(opts: SendMessageOptions): Promise<{ ok: boole
           break
         }
       }
-      if (!submittedOk) {
-        return { ok: false, error: 'Message was typed but not submitted', tabId: usedTabId }
+      if (!submittedOk) return { ok: false, error: 'Message was typed but not submitted', tabId: usedTabId }
+
+      // Wait for a real response before treating a new, visible banner as actionable.
+      const bannerStart = Date.now()
+      let bannerError: string | null = null
+      while (Date.now() - bannerStart < 8000) {
+        const responseStarted = await session.evaluate(`(() => document.querySelectorAll(${JSON.stringify(selectors.assistantMessages.join(','))}).length > ${initialCounts.aCount})()`)
+        if (responseStarted) break
+        for (const [kind, patterns] of Object.entries(BANNER_PATTERNS)) {
+          const result = await session.evaluate(isVisibleBannerScript(patterns.map(pattern => pattern.source), selectors.errorBanners, baseline))
+          if (result) { console.error(`[CDP] ${kind} banner at ${new Date().toISOString()}:`, result); bannerError = kind === 'limit' ? `Claude usage limit: ${result.text}` : `Claude error: ${result.text}`; break }
+        }
+        if (bannerError) break
+        await new Promise(r => setTimeout(r, 500))
       }
+      if (bannerError) return { ok: false, error: bannerError, tabId: usedTabId }
 
       // 6. Capture reply: poll assistant message
       const replyStart = Date.now()
