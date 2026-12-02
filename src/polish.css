@@ -6,9 +6,34 @@ body {
   background: #0f1115;
   color: #e2e8f0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
+
+.nav-item { font-size: 14px; height: 36px; }
+.mini-session { font-size: 13px; height: 32px; }
+.sidebar-bottom button { font-size: 13px; height: 34px; }
+.conversation-head h1 { font-size: 17px; }
+.conversation-head p, .page-heading p { font-size: 13px; }
+.session-select { font-size: 12px; height: 30px; }
+.secondary-btn, .primary-btn { font-size: 13px; height: 32px; }
+.markdown { font-size: 14px; }
+.composer textarea { font-size: 14px; }
+.hint { font-size: 11px; }
+.active-card strong { font-size: 13px; }
+.active-card span { font-size: 11px; }
+.detail { font-size: 12px; }
+.context-action, .migration-item { font-size: 12px; height: 34px; display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; box-sizing: border-box; }
+.stat strong { font-size: 19px; }
+.stat span { font-size: 12px; }
+.table-head { font-size: 11px; }
+.table-row { font-size: 13px; }
+.setting-row { font-size: 13px; }
+.modal h2 { font-size: 17px; }
+.modal-copy, .modal label { font-size: 12px; }
+.modal input, .modal select { font-size: 13px; height: 36px; }
+.popover-item, .palette-item { font-size: 13px; }
+.toast { font-size: 13px; }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 8px; height: 8px; }

@@ -360,7 +360,7 @@ function App() {
         }} />}
       </main>
 
-      {modal === 'register' && <RegisterModal discovery={discovery} onClose={() => setModal(null)} onSubmit={registerSession} onFocus={focusTab} />}
+      {modal === 'register' && <RegisterModal discovery={discovery} usageMap={usageMap} onClose={() => setModal(null)} onSubmit={registerSession} onFocus={focusTab} />}
       {modal === 'help' && <HelpModal onClose={() => setModal(null)} />}
       {modal === 'palette' && <PaletteModal onClose={() => setModal(null)} items={[
         ...(['chat', 'sessions', 'routing', 'settings'] as View[]).map(v => ({ id: 'v-' + v, label: `Go to ${v === 'chat' ? 'Conversations' : v[0].toUpperCase() + v.slice(1)}`, hint: 'View', run: () => setView(v) })),
@@ -631,7 +631,7 @@ function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: Re
 
 /* ───────────────────────── overlays ───────────────────────── */
 
-function RegisterModal({ discovery, onClose, onSubmit, onFocus }: { discovery: Discovery; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[]) => void; onFocus: (port: number, tab: Tab) => void }) {
+function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { discovery: Discovery; usageMap: Record<string, string>; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[]) => void; onFocus: (port: number, tab: Tab) => void }) {
   const [label, setLabel] = useState(''); const [browser, setBrowser] = useState('Chrome'); const [profile, setProfile] = useState('')
   const tabs = discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab })))
   const [selectedTabs, setSelectedTabs] = useState<string[]>(tabs[0] ? [`${tabs[0].port}:${tabs[0].tab.id}`] : [])
