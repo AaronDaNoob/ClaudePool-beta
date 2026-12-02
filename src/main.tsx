@@ -485,7 +485,7 @@ function ChatView(p: Ctx & {
         <div className="active-card">
           <div>
             <strong>{active.label}</strong>
-            <span className={offline ? 'off' : ''}><i className={'green-dot' + (offline ? ' off' : '')} /> {offline ? 'Offline' : 'Connected'} · {active.latency}</span>
+            <span className={`session-status ${active.status}`}><i className="green-dot" /> {statusLabel(active.status)} · {active.latency}</span>
           </div>
         </div>
         <div className="context-block">

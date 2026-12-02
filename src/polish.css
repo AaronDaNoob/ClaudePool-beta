@@ -185,9 +185,13 @@ button.popover-item:hover { background: var(--hover); }
 .context-title, .context-label { font-size: 12px; color: var(--dim); margin-bottom: 10px; }
 .context-title { margin: 0 0 -14px; }
 .active-card strong { display: block; font-size: 14px; font-weight: 500; }
-.active-card span { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.green-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
-.green-dot.off { background: transparent; box-shadow: inset 0 0 0 1px var(--dim); }
+.active-card span { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; }
+.session-status.connected { color: var(--green); }
+.session-status.idle { color: var(--amber); }
+.session-status.offline { color: var(--dim); }
+.green-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px #10b98122; }
+.session-status.idle .green-dot { background: var(--amber); box-shadow: 0 0 0 3px #f59e0b22; }
+.session-status.offline .green-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--dim); }
 .detail { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; }
 .detail span { color: var(--muted); }
 .detail strong { font-weight: 400; text-align: right; }
