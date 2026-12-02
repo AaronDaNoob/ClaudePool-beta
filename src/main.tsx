@@ -90,6 +90,7 @@ function App() {
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   const [tabColors, setTabColors] = useState<Record<string, string>>({})
   const [tabNames, setTabNames] = useState<Record<string, string>>({})
+  const [expandedSessions, setExpandedSessions] = useState<Record<string, boolean>>({})
   const setSessionTab = (sessionId: string, kind: 'sendTab' | 'receiveTab', key: string) => setSessions(current => current.map(session => session.id === sessionId ? { ...session, [kind]: key, tabIds: Array.from(new Set([...(session.tabIds || []), key])) } : session))
   useEffect(() => {
     const fetchUsage = async () => {
@@ -140,6 +141,7 @@ function App() {
       if (state?.messages) setMessages(state.messages)
       if (state?.tabColors) setTabColors(state.tabColors)
       if (state?.tabNames) setTabNames(state.tabNames)
+      if (state?.expandedSessions) setExpandedSessions(state.expandedSessions)
       if (state?.activeId) setActiveId(state.activeId)
       if (state?.history) setHistory(state.history)
       if (state?.prefs) setPrefs({ ...defaultPrefs, ...state.prefs })
@@ -154,10 +156,10 @@ function App() {
   }, [])
   useEffect(() => {
     if (!loaded) return
-    const state = { activeId, messages, sessions, history, prefs, tabColors, tabNames }
+    const state = { activeId, messages, sessions, history, prefs, tabColors, tabNames, expandedSessions }
     if (window.claudePool) void window.claudePool.saveState(state)
     else try { localStorage.setItem(STORE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
-  }, [loaded, activeId, messages, sessions, history, prefs, tabColors, tabNames])
+  }, [loaded, activeId, messages, sessions, history, prefs, tabColors, tabNames, expandedSessions])
 
   useEffect(() => { document.documentElement.dataset.theme = prefs.theme }, [prefs.theme])
   useEffect(() => {
@@ -348,7 +350,7 @@ function App() {
         {sidebar && <>
           <div className="section-label">Sessions <button className="icon-btn" onClick={() => setModal('register')} aria-label="Register session"><Plus size={14} /></button></div>
 <div className="session-list">
-             {sessions.map(s => <div className="session-group" key={s.id}><button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} onClick={() => selectSession(s.id)}><span className={'status-dot ' + s.status} /><span className="truncate">{s.label}</span><span className="session-count">{(history[s.id] ?? []).length || ''}</span></button>{(history[s.id] ?? []).slice(0, 6).map(conversation => <button className="conversation-nav-item" key={conversation.id} title={conversation.title} onClick={() => openConversation(s.id, conversation)}><MessageSquare size={12} /><span>{conversation.title}</span></button>)}</div>)}
+             {sessions.map(s => <div className="session-group" key={s.id}><button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} onClick={() => { selectSession(s.id); setExpandedSessions(current => ({ ...current, [s.id]: !current[s.id] })) }}><span className={'status-dot ' + s.status} /><span className="truncate">{s.label}</span><span className="session-count">{(history[s.id] ?? []).length || ''}</span></button>{expandedSessions[s.id] && (history[s.id] ?? []).slice(0, 6).map(conversation => <button className="conversation-nav-item" key={conversation.id} title={conversation.title} onClick={() => openConversation(s.id, conversation)}><MessageSquare size={12} /><span>{conversation.title}</span></button>)}</div>)}
            </div>
           <div className="sidebar-bottom">
             <button className={view === 'settings' ? 'on' : ''} onClick={() => setView('settings')}><Settings size={16} /> Settings</button>
