@@ -83,6 +83,7 @@ function App() {
     }))
   }, [discovery])
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
+  const [tabColors, setTabColors] = useState<Record<string, string>>({})
   useEffect(() => {
     const fetchUsage = async () => {
       if (!window.claudePool) return
@@ -571,7 +572,7 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
           <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
           {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
             const usage = (p as any).usageMap?.[`${t.port}:${t.id}`]
-            return <div className="detected-tab" key={`${t.port}-${t.id}`}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{t.title || t.url || 'Claude tab'}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', t.title || `Claude tab · Port ${t.port}`); if (next?.trim()) { const target = document.querySelector(`[data-tab-label="${t.port}-${t.id}"]`); if (target) target.textContent = next.trim() } }}>✎</button><span>Port {t.port}</span></div>
+            return <div className="detected-tab" key={`${t.port}-${t.id}`} style={{borderLeftColor: '#d97757', background: '#d9775718'}}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{t.title || t.url || 'Claude tab'}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', t.title || `Claude tab · Port ${t.port}`); if (next?.trim()) { const target = document.querySelector(`[data-tab-label="${t.port}-${t.id}"]`); if (target) target.textContent = next.trim() } }}>✎</button><span>Port {t.port}</span></div>
           })}
         </div></div>
       )}
