@@ -127,7 +127,7 @@ export function findBrowser(): string | null {
 }
 
 export async function openLogin(userDataDir: string, profileId = 'default'): Promise<boolean> {
-  // Check if browser path exists
+  const browserPath = findBrowser()
   console.log('[openLogin] browserPath:', browserPath)
   if (!browserPath) return false
 
