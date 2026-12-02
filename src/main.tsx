@@ -331,7 +331,7 @@ function App() {
             {sessions.map(s => (
               <button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} key={s.id} onClick={() => selectSession(s.id)}>
                 <span className={'status-dot ' + s.status} />
-<span className="truncate">{s.label}</span><input type="color" className="session-color" value={s.color} aria-label={`Color ${s.label}`} onClick={event => event.stopPropagation()} onChange={event => setSessions(current => current.map(item => item.id === s.id ? { ...item, color: event.target.value } : item))} /><button type="button" className="session-rename" aria-label={`Rename ${s.label}`} onClick={(event) => { event.stopPropagation(); const next = window.prompt('Rename tab', s.label); if (next?.trim()) setSessions(current => current.map(item => item.id === s.id ? { ...item, label: next.trim() } : item)) }}>✎</button>
+<span className="truncate">{s.label}</span>
                </button>
             ))}
           </div>
@@ -568,7 +568,7 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
           <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
           {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
             const usage = (p as any).usageMap?.[`${t.port}:${t.id}`]
-            return <button className="detected-tab" key={`${t.port}-${t.id}`} onClick={() => p.focusTab(t.port, t)}><ExternalLink size={13} />{t.title || t.url || 'Claude tab'} {usage ? `(${usage})` : ''}<span>Port {t.port}</span></button>
+            return <div className="detected-tab" key={`${t.port}-${t.id}`}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{t.title || t.url || 'Claude tab'}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', t.title || `Claude tab · Port ${t.port}`); if (next?.trim()) { const target = document.querySelector(`[data-tab-label="${t.port}-${t.id}"]`); if (target) target.textContent = next.trim() } }}>✎</button><span>Port {t.port}</span></div>
           })}
         </div></div>
       )}
