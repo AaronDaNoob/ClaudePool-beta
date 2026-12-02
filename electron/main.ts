@@ -95,8 +95,26 @@ app.whenReady().then(async () => {
   ipcMain.handle('bridge:discover-tabs', async event => {
     if (!isTrustedSender(event)) return []
     const ports = [...allowedPorts]
-    const results: Array<{ port: number; tabs: unknown[] }> = []
-    for (const port of ports) { try { const tabs = await requestJson(`http://127.0.0.1:${port}/json/list`); if (Array.isArray(tabs)) results.push({ port, tabs: tabs.filter((tab: any) => typeof tab?.url === 'string' && /claude\.ai/i.test(tab.url)).map((tab: any) => ({ id: tab.id, url: tab.url, title: tab.title, type: tab.type })) }) } catch {} }
+    const results: Array<{ port: number; tabs: Array<{ id: string; url?: string; title?: string; type?: string }> }> = []
+    const seenIds = new Set<string>()
+    for (const port of ports) {
+      try {
+        const tabs = await requestJson(`http://127.0.0.1:${port}/json/list`)
+        if (Array.isArray(tabs)) {
+          const validTabs = tabs
+            .filter((tab: any) => tab?.type === 'page' && typeof tab?.url === 'string' && /claude\.ai/i.test(tab.url) && !/isolated-segment\.html/i.test(tab.url))
+            .filter((tab: any) => {
+              if (seenIds.has(tab.id)) return false
+              seenIds.add(tab.id)
+              return true
+            })
+            .map((tab: any) => ({ id: tab.id, url: tab.url, title: tab.title, type: tab.type }))
+          if (validTabs.length > 0) {
+            results.push({ port, tabs: validTabs })
+          }
+        }
+      } catch {}
+    }
     return results
   })
   ipcMain.handle('bridge:focus-tab', async (event, tab: { port: number; id: string; url?: string }) => {
