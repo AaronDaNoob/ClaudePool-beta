@@ -371,3 +371,4 @@ input[type='checkbox'] { accent-color: var(--solid); margin: 0; }
   .table-row > div:nth-child(n+2):nth-child(-n+5) { display: none; }
   .setting-row .path { display: none; }
 }
+.tab-label-fields{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.tab-label-fields input{flex:1;min-width:0;margin:0!important;height:28px!important}.tab-label-fields small{flex-shrink:0;color:var(--dim);font-size:10px}

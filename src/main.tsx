@@ -15,7 +15,7 @@ import './polish.css'
 
 type Status = 'connected' | 'idle' | 'offline'
 type View = 'chat' | 'sessions' | 'routing' | 'settings'
-type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[] }
+type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; sendTab?: string; receiveTab?: string }
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
@@ -229,7 +229,7 @@ function App() {
   const registerSession = (label: string, browser: string, profile: string, tabIds: string[] = []) => {
     const id = uid('session')
     const name = label.trim() || `${browser} session`
-    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds }])
+    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, sendTab: tabIds[0], receiveTab: tabIds[0] }])
     setActiveId(id); setView('chat'); setModal(null)
     logEvent(`Registered session “${name}” with ${tabIds.length} tab(s)`); toast(`Registered ${name}`)
   }
@@ -279,7 +279,7 @@ function App() {
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
     try {
-      const tabKey = active.tabIds?.[0]
+      const tabKey = active.sendTab || active.tabIds?.[0]
       const [portStr, tabId] = tabKey ? tabKey.split(':') : []
       const port = portStr ? parseInt(portStr, 10) : NaN
       const detected = (!isNaN(port) && tabId)
@@ -651,6 +651,7 @@ function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { di
   const [label, setLabel] = useState(''); const [browser, setBrowser] = useState('Chrome'); const [profile, setProfile] = useState('')
   const tabs = discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab })))
   const [selectedTabs, setSelectedTabs] = useState<string[]>(tabs[0] ? [`${tabs[0].port}:${tabs[0].tab.id}`] : [])
+  const [tabLabels, setTabLabels] = useState<Record<string, string>>({})
   const toggleTab = (key: string) => setSelectedTabs(cur => cur.includes(key) ? cur.filter(x => x !== key) : [...cur, key])
   const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(label || 'Claude session', browser, profile || 'Default', selectedTabs) }
   return (
@@ -662,7 +663,7 @@ function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { di
           const key = `${item.port}:${item.tab.id}`
           const checked = selectedTabs.includes(key)
           const usage = usageMap[key]
-          return <label key={key} className="checkbox-item"><input type="checkbox" checked={checked} onChange={() => toggleTab(key)} /><span>{item.tab.title || item.tab.url || 'Claude tab'} · port {item.port} {usage ? `(${usage})` : ''}</span></label>
+          return <label key={key} className="checkbox-item"><input type="checkbox" checked={checked} onChange={() => toggleTab(key)} /><span className="tab-label-fields"><input value={tabLabels[key] ?? item.tab.title ?? ''} onChange={e => setTabLabels(current => ({ ...current, [key]: e.target.value }))} placeholder="Name this tab" /><small>Port {item.port}{usage ? ` · ${usage}` : ''}</small></span></label>
         })}</div></label>}
         <label>Label<input autoFocus value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Work · Claude Pro" /></label>
         <label>Browser<select value={browser} onChange={e => setBrowser(e.target.value)}>{BROWSERS.map(b => <option key={b}>{b}</option>)}</select></label>
