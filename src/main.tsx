@@ -472,7 +472,7 @@ function ChatView(p: Ctx & {
           <div className="context-label">QUICK ACTIONS</div>
           <button className="context-action" onClick={p.focusClaudeTab}><ExternalLink size={15} /> Focus browser tab</button>
           <button className="context-action" onClick={p.checkConnection} disabled={p.checking}><RefreshCw size={15} className={p.checking ? 'spin' : ''} /> {p.checking ? 'Checking…' : 'Check connection'}</button>
-           {p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).length > 1 && <div className="migration-list"><div className="context-label">MIGRATE CHAT TO</div>{p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).map(({ port, tab }) => <button className="context-action" key={`${port}-${tab.id}`} onClick={() => p.migrateToTab(port, tab)}><ArrowUp size={15} /> {tab.title || 'Claude tab'} <span>Port {port}</span></button>)}</div>}
+           {p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).length > 0 && <div className="migration-list"><div className="context-label">MIGRATE CHAT TO</div>{p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).map(({ port, tab }) => <button className="migration-item" key={`${port}-${tab.id}`} onClick={() => p.migrateToTab(port, tab)} title={tab.title || tab.url || ''}><ArrowUp size={15} /><span className="migration-title">{tab.title || tab.url || 'Claude tab'}</span><span className="migration-port">Port {port}</span></button>)}</div>}
         </div>
         <div className="privacy-card"><ShieldCheck size={17} /><div><strong>Privacy first</strong><p>ClaudePool stores labels and conversation metadata locally. Browser authentication stays in your profile.</p></div></div>
       </aside>
