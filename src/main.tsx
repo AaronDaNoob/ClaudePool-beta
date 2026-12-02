@@ -247,14 +247,21 @@ function App() {
 
       if (window.claudePool && detected) {
         const res = await window.claudePool.sendMessage({ port: detected.port, id: detected.id, text })
-        const reply = res?.response || `I received that through the **${active.label}** browser session.`
-        setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: reply }] }))
+        if (res?.ok) {
+          const reply = res.response || `Successfully sent message to Claude.ai tab.`
+          setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: reply }] }))
+        } else {
+          const err = res?.error || 'Failed to deliver message to Claude tab.'
+          toast(err)
+          setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `**Error:** ${err}` }] }))
+        }
       } else {
-        await new Promise(r => setTimeout(r, 600))
-        setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `I received that through the **${active.label}** session.\n\nClaudePool is ready to hand this request to the selected browser integration. Connect a supported bridge to enable live responses.` }] }))
+        toast('No connected Claude tab found. Please scan or add a Claude tab first.')
+        setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `**Error:** No connected Claude browser tab found on port 9222.` }] }))
       }
-    } catch {
-      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `I received that through the **${active.label}** session.` }] }))
+    } catch (e: any) {
+      toast(`Communication error: ${e?.message || e}`)
+      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `**Error:** Communication failure with browser session.` }] }))
     } finally {
       setGenerating(false); replyTimer.current = null
     }
