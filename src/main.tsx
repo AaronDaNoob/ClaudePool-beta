@@ -274,6 +274,12 @@ function App() {
     setMessages(m => ({ ...m, [active.id]: h.messages }))
     setHistory(cur => ({ ...cur, [active.id]: (cur[active.id] ?? []).filter(x => x.id !== h.id) }))
   }
+  const openConversation = (sessionId: string, conversation: Archived) => {
+    setActiveId(sessionId)
+    setMessages(current => ({ ...current, [sessionId]: conversation.messages }))
+    setHistory(current => ({ ...current, [sessionId]: (current[sessionId] ?? []).filter(item => item.id !== conversation.id) }))
+    setView('chat')
+  }
 
   const send = async () => {
     const text = draft.trim()
@@ -334,14 +340,9 @@ function App() {
         </nav>
         {sidebar && <>
           <div className="section-label">Sessions <button className="icon-btn" onClick={() => setModal('register')} aria-label="Register session"><Plus size={14} /></button></div>
-          <div className="session-list">
-            {sessions.map(s => (
-              <button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} key={s.id} onClick={() => selectSession(s.id)}>
-                <span className={'status-dot ' + s.status} />
-<span className="truncate">{s.label}</span>
-               </button>
-            ))}
-          </div>
+<div className="session-list">
+             {sessions.map(s => <div className="session-group" key={s.id}><button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} onClick={() => selectSession(s.id)}><span className={'status-dot ' + s.status} /><span className="truncate">{s.label}</span><span className="session-count">{(history[s.id] ?? []).length || ''}</span></button>{(history[s.id] ?? []).slice(0, 6).map(conversation => <button className="conversation-nav-item" key={conversation.id} title={conversation.title} onClick={() => openConversation(s.id, conversation)}><MessageSquare size={12} /><span>{conversation.title}</span></button>)}</div>)}
+           </div>
           <div className="sidebar-bottom">
             <button className={view === 'settings' ? 'on' : ''} onClick={() => setView('settings')}><Settings size={16} /> Settings</button>
             <button onClick={() => setModal('help')}><CircleHelp size={16} /> Help &amp; shortcuts <span className="shortcut">?</span></button>
