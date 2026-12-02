@@ -29,9 +29,9 @@ const PALETTE = ['#d97757', '#8b9cf6', '#62c7a7', '#e0b05c', '#c78bd9', '#6cb8e6
 const BROWSERS = ['Chrome', 'Edge', 'Firefox', 'Brave']
 
 const initialSessions: Session[] = [
-  { id: 'work', label: 'Work · Claude Pro', browser: 'Chrome', profile: 'Work', status: 'connected', active: 'Just now', availability: 'Ready', color: '#d97757', latency: '182 ms' },
-  { id: 'personal', label: 'Personal · Claude Max', browser: 'Edge', profile: 'Personal', status: 'idle', active: '8 min ago', availability: 'Ready', color: '#8b9cf6', latency: '241 ms' },
-  { id: 'research', label: 'Research lab', browser: 'Chrome', profile: 'Research', status: 'connected', active: '12 min ago', availability: 'Ready', color: '#62c7a7', latency: '196 ms' },
+  { id: 'work', label: 'Work · Claude Pro', browser: 'Chrome', profile: 'Work', status: 'offline', active: 'Not detected', availability: 'Add a Claude tab', color: '#d97757', latency: '—' },
+  { id: 'personal', label: 'Personal · Claude Max', browser: 'Edge', profile: 'Personal', status: 'offline', active: 'Not detected', availability: 'Add a Claude tab', color: '#8b9cf6', latency: '—' },
+  { id: 'research', label: 'Research lab', browser: 'Chrome', profile: 'Research', status: 'offline', active: 'Not detected', availability: 'Add a Claude tab', color: '#62c7a7', latency: '—' },
   { id: 'archive', label: 'Archive account', browser: 'Edge', profile: 'Archive', status: 'offline', active: '2 days ago', availability: 'Browser closed', color: '#8b929d', latency: '—' },
 ]
 
@@ -61,6 +61,11 @@ function App() {
   const [events, setEvents] = useState<AppEvent[]>([{ id: 'e0', text: 'Bridge started and listening on localhost', time: nowTime() }])
   const [unread, setUnread] = useState(1)
   const [discovery, setDiscovery] = useState<Discovery>([])
+  const discoveryCount = discovery.reduce((total, item) => total + item.tabs.length, 0)
+  useEffect(() => {
+    if (discoveryCount === 0) return
+    setSessions(current => current.map(session => session.status === 'offline' && session.availability === 'Add a Claude tab' ? { ...session, status: 'connected', active: 'Just now', availability: 'Ready', latency: '—' } : session))
+  }, [discoveryCount])
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   useEffect(() => {
     const fetchUsage = async () => {
