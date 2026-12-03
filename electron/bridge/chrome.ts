@@ -139,24 +139,24 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     }
   } catch {}
 
-  let port = map[profileId]
+  const usedPorts = new Set(Object.values(map))
+  let port: number | undefined = map[profileId]
+  if (port) {
+    const existingTabs = await listTabs(port)
+    if (existingTabs.some(tab => tab.url?.startsWith('https://claude.ai/'))) return true
+    if (existingTabs.length > 0) port = undefined
+  }
   if (!port) {
-    const usedPorts = Object.values(map)
-    port = 9222
-    while (usedPorts.includes(port) && port < 9230) {
-      port++
+    for (let candidate = 9222; candidate <= 9230; candidate += 1) {
+      if (usedPorts.has(candidate)) continue
+      const occupied = await listTabs(candidate)
+      if (occupied.length === 0) { port = candidate; break }
     }
   }
+  if (!port) return false
   map[profileId] = port
   await fs.mkdir(userDataDir, { recursive: true })
   await fs.writeFile(profilesJsonPath, JSON.stringify(map, null, 2), 'utf8')
-
-  // Check if port already has a matching claude tab
-  const existingTabs = await listTabs(port)
-  if (existingTabs.length > 0) {
-    const hasClaude = existingTabs.some(tab => tab.url?.startsWith('https://claude.ai/'))
-    if (hasClaude) return true
-  }
 
   /* Note: Chrome ignores --remote-debugging-port on the default profile,
      which is why a dedicated --user-data-dir is mandatory. */
@@ -175,9 +175,12 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
 
   try {
     console.log('[openLogin] launching browser on port', port, 'profile', profileId)
-    const child = spawn(browserPath, args, { detached: true, stdio: 'ignore', windowsHide: false })
-    child.on('error', error => console.error('[openLogin] spawn error', error))
+    const child = spawn(browserPath, args, { detached: true, stdio: 'ignore', windowsHide: false, shell: false })
+    let spawnError: Error | null = null
+    child.once('error', error => { spawnError = error; console.error('[openLogin] spawn error', error) })
     child.unref()
+    await new Promise(resolve => setTimeout(resolve, 250))
+    if (spawnError) return false
 
     // Poll for a claude.ai tab every 500 ms for up to 12 s
     const start = Date.now()
