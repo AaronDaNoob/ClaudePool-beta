@@ -139,19 +139,23 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     }
   } catch {}
 
-  const usedPorts = new Set(Object.values(map))
+  const isPortInUse = async (candidate: number) => new Promise<boolean>(resolve => {
+    const req = http.get({ hostname: '127.0.0.1', port: candidate, path: '/json/version', timeout: 500 }, response => {
+      response.resume()
+      response.on('end', () => resolve(true))
+    })
+    req.on('error', () => resolve(false))
+    req.on('timeout', () => { req.destroy(); resolve(false) })
+  })
   let port: number | undefined = map[profileId]
   if (port) {
     const existingTabs = await listTabs(port)
     if (existingTabs.some(tab => tab.url?.startsWith('https://claude.ai/'))) return true
-    if (existingTabs.length > 0) port = undefined
+    if (await isPortInUse(port)) port = undefined
   }
   if (!port) {
-    const mappedPorts = new Set(Object.values(map))
-    for (let candidate = 9222; candidate <= 9230; candidate += 1) {
-      if (mappedPorts.has(candidate)) continue
-      const occupied = await listTabs(candidate)
-      if (occupied.length === 0) { port = candidate; break }
+    for (let candidate = 9222; candidate <= 9250; candidate += 1) {
+      if (!(await isPortInUse(candidate))) { port = candidate; break }
     }
   }
   if (!port) return false
@@ -188,11 +192,9 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     while (Date.now() - start < 12000) {
       await new Promise(r => setTimeout(r, 500))
       const tabs = await listTabs(port)
-      if (tabs.length > 0) {
-        return true
-      }
+      if (tabs.some(tab => tab.url?.startsWith('https://claude.ai/'))) return true
     }
-    return true // Launched successfully even if slow to load tab
+    return await isPortInUse(port)
   } catch {
     return false
   }

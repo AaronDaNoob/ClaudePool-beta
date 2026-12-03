@@ -279,7 +279,7 @@ function App() {
         const profileId = `claude-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
         const opened = await window.claudePool.openLogin({ profileId })
         if (opened) toast('Opened a new Chrome Claude login window — sign in there')
-        else toast('Could not open Chrome. Check that Google Chrome is installed.')
+        else toast('Chrome did not start. Close stale ChromePool profiles and try again.')
         setDiscovery(cleanDiscovery((await window.claudePool.discoverTabs()) || []))
       }
       setLastSync(Date.now())
