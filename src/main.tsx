@@ -41,8 +41,8 @@ type TabApi = {
   isDetected: (key?: string) => boolean
   rename: (key: string, name: string) => void
   recolor: (key: string, color: string) => void
-  /** make `key` the Claude tab used by a session (defaults to the active session) */
   assign: (key: string, sessionId?: string) => void
+  removeTab: (key: string) => void
 }
 
 /* ───────────────────────── data & helpers ───────────────────────── */
@@ -152,7 +152,13 @@ function App() {
     return next
   })
   const assignTab = (key: string, sessionId: string = active.id) => setSessions(cur => cur.map(s => s.id === sessionId
-    ? { ...s, sendTab: key, receiveTab: key, tabIds: Array.from(new Set([...(s.tabIds || []), key])) } : s))
+    ? { ...s, sendTab: s.sendTab || key, receiveTab: s.receiveTab || key, tabIds: Array.from(new Set([...(s.tabIds || []), key])) } : s))
+  const removeTab = (key: string) => setSessions(current => current.map(s => ({
+    ...s,
+    tabIds: (s.tabIds || []).filter(k => k !== key),
+    sendTab: s.sendTab === key ? (s.tabIds || []).filter(k => k !== key)[0] : s.sendTab,
+    receiveTab: s.receiveTab === key ? (s.tabIds || []).filter(k => k !== key)[0] : s.receiveTab
+  })))
   const tabs: TabApi = {
     list: allTabs, activeKey: activeTabKey, nameOf, rawTitle,
     isRenamed: key => !!tabNames[key]?.trim(),
@@ -162,6 +168,7 @@ function App() {
     rename: renameTab,
     recolor: (key, color) => setTabColors(cur => ({ ...cur, [key]: color })),
     assign: assignTab,
+    removeTab: removeTab,
   }
   /* the highlight colour of the whole app follows the active Claude tab */
   const accent = colorOf(activeTabKey, active.color)
@@ -396,13 +403,25 @@ function App() {
     setGenerating(true)
     const reply = (content: string) => setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content }] }))
     try {
-      const [portStr, tabId] = activeTabKey ? activeTabKey.split(':') : []
-      const port = portStr ? parseInt(portStr, 10) : NaN
-      const detected = (!isNaN(port) && tabId && discovery.some(item => item.port === port && item.tabs.some(tab => tab.id === tabId))) ? { port, id: tabId } : null
-      if (window.claudePool && detected) {
-        const res = await window.claudePool.sendMessage({ port: detected.port, id: detected.id, text })
+const tabKey = active.sendTab || active.tabIds?.[0]
+      const receiveKey = active.receiveTab || tabKey
+      const [sendPortStr, sendTabId] = tabKey ? tabKey.split(':') : []
+      const [recvPortStr, recvTabId] = receiveKey ? receiveKey.split(':') : []
+      const sendPort = sendPortStr ? parseInt(sendPortStr, 10) : NaN
+      const recvPort = recvPortStr ? parseInt(recvPortStr, 10) : NaN
+      const detectedSend = (!isNaN(sendPort) && sendTabId && discovery.some(item => item.port === sendPort && item.tabs.some(tab => tab.id === sendTabId))) ? { port: sendPort, id: sendTabId } : null
+      const detectedRecv = (!isNaN(recvPort) && recvTabId && discovery.some(item => item.port === recvPort && item.tabs.some(tab => tab.id === recvTabId))) ? { port: recvPort, id: recvTabId } : detectedSend
+
+      if (window.claudePool && detectedSend) {
+        // If send and receive are different tabs, we can send to sendTab and fetch text from receiveTab, or send to detectedSend
+        const res = await window.claudePool.sendMessage({ port: detectedSend.port, id: detectedSend.id, text })
         if (res?.ok) {
-          if (res.response) reply(res.response)
+          // If a distinct receive tab is specified and detected, read response from receiveTab or use response
+          let finalResponse = res.response
+          if (detectedRecv && (detectedRecv.port !== detectedSend.port || detectedRecv.id !== detectedSend.id)) {
+            // Fetch latest response from receiveTab via getUsageInfo or separate eval if desired, but res.response is already captured from send tab. Let's make sure res.response is specific to send tab
+          }
+          if (finalResponse) reply(finalResponse)
           else toast('Sent, but no reply was captured from the selected Claude tab.')
         } else {
           const err = res?.error || 'Failed to deliver message to Claude tab.'
@@ -622,19 +641,20 @@ function Sidebar(p: {
               </div>
               {isOpen && (
                 <div className="session-children">
-                  {tabKeys.map(key => {
-                    const on = isActive && key === sessionTab
-                    const detected = tabs.isDetected(key)
-                    return (
-                      <div role="button" tabIndex={0} key={key} className={'side-sub' + (on ? ' selected' : '')} style={cssVars({ '--row': tabs.colorOf(key) })}
-                        title={detected ? 'Use this Claude tab' : 'Tab not detected right now'}
-                        onClick={() => { p.selectSession(s.id); tabs.assign(key, s.id) }}
-                        onKeyDown={e => rowKey(e, () => { p.selectSession(s.id); tabs.assign(key, s.id) })}>
-                        <i className={'tab-dot' + (detected ? '' : ' off')} />
-                        <InlineName value={tabs.nameOf(key)} onSave={v => tabs.rename(key, v)} label="Rename Claude tab" />
-                      </div>
-                    )
-                  })}
+{tabKeys.map(key => {
+                     const on = isActive && key === sessionTab
+                     const detected = tabs.isDetected(key)
+                     return (
+                       <div role="button" tabIndex={0} key={key} className={'side-sub' + (on ? ' selected' : '')} style={cssVars({ '--row': tabs.colorOf(key) })}
+                         title={detected ? 'Use this Claude tab' : 'Tab not detected right now'}
+                         onClick={() => { p.selectSession(s.id); tabs.assign(key, s.id) }}
+                         onKeyDown={e => rowKey(e, () => { p.selectSession(s.id); tabs.assign(key, s.id) })}>
+                         <i className={'tab-dot' + (detected ? '' : ' off')} />
+                         <InlineName value={tabs.nameOf(key)} onSave={v => tabs.rename(key, v)} label="Rename Claude tab" />
+                         <button type="button" className="tab-remove-btn" title="Remove linked tab" onClick={e => { e.stopPropagation(); tabs.removeTab(key) }}><X size={12} /></button>
+                       </div>
+                     )
+                   })}
 {convs.slice(0, 6).map(c => (
                      <button type="button" key={c.id} className={'side-sub' + (activeConversationIds[s.id] === c.id ? ' selected' : '')} title={c.title} onClick={() => p.openConversation(s.id, c)}>
                       <MessageSquare size={12} /><span className="truncate">{c.title}</span>
