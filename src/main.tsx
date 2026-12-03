@@ -344,6 +344,7 @@ function App() {
   const selectSession = (id: string, goChat = true) => {
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
     setActiveId(id)
+    setExpandedSessions(current => ({ ...current, [id]: true }))
     if (goChat) setView('chat')
   }
 
@@ -360,13 +361,18 @@ function App() {
   }
 
   const restoreConversation = (h: Archived) => {
-    setMessages(m => ({ ...m, [active.id]: h.messages }))
-    setHistory(cur => ({ ...cur, [active.id]: cur[active.id] ?? [] }))
+    const sessionId = active.id
+    setActiveId(sessionId)
+    setMessages(current => ({ ...current, [sessionId]: [...h.messages] }))
+    setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
+    setExpandedSessions(current => ({ ...current, [sessionId]: true }))
+    setView('chat')
   }
   const openConversation = (sessionId: string, conversation: Archived) => {
     setActiveId(sessionId)
-    setMessages(current => ({ ...current, [sessionId]: conversation.messages }))
+    setMessages(current => ({ ...current, [sessionId]: [...conversation.messages] }))
     setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
+    setExpandedSessions(current => ({ ...current, [sessionId]: true }))
     setView('chat')
   }
 
