@@ -1,31 +1,29 @@
-import http from 'node:http'
-import { listTabs, findBrowser } from '../electron/bridge/chrome.js'
+import fs from 'node:fs'
 
-async function diagnose() {
-  console.log('=== ClaudePool Diagnostics ===')
-  const browser = findBrowser()
-  console.log('Browser found:', browser || 'NONE')
+const ports = [9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229, 9230]
+const allowed = (process.env.CLAUDEPOOL_ALLOWED_ORIGINS || 'https://claude.ai').split(',').map(value => value.trim()).filter(Boolean)
+const acceptable = target => target?.type === 'page' && typeof target.url === 'string' && allowed.some(origin => target.url.startsWith(origin)) && !target.url.includes('isolated-segment') && !/^(devtools|chrome-extension|about):/i.test(target.url)
 
-  const ports = [9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229]
-  let foundAny = false
-
-  for (const port of ports) {
-    const tabs = await listTabs(port)
-    if (tabs.length > 0) {
-      foundAny = true
-      console.log(`\nPort ${port}:`)
-      for (const t of tabs) {
-        console.log(`  - Tab ID: ${t.id}`)
-        console.log(`    Title: ${t.title}`)
-        console.log(`    URL: ${t.url}`)
-      }
+console.log('=== ClaudePool diagnostics ===')
+console.log(`Allowed origins: ${allowed.join(', ')}`)
+let found = false
+for (const port of ports) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(1000) })
+    const targets = await response.json()
+    for (const target of targets) {
+      console.log(`port=${port} id=${target.id} type=${target.type} url=${target.url || ''}`)
     }
-  }
-
-  if (!foundAny) {
-    console.log('\nNo active claude.ai tabs found on ports 9222-9229.')
-    console.log('Please ensure Chrome/Edge is running with --remote-debugging-port=9222 and logged into claude.ai')
+    const pages = targets.filter(acceptable)
+    if (pages.length) {
+      found = true
+      console.log(`PASS port ${port}: ${pages.length} acceptable page target(s)`)
+    }
+  } catch {
+    console.log(`port=${port} unavailable`)
   }
 }
-
-diagnose()
+if (!found) {
+  console.log('No acceptable Claude page targets found.')
+  process.exitCode = 1
+}
