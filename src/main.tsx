@@ -699,9 +699,9 @@ function ChatView(p: Ctx & {
   const scroller = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const offline = active.status === 'offline'
-  const firstUser = messages.find(m => m.role === 'user')
-  const title = firstUser ? firstUser.content.slice(0, 60) : 'Untitled conversation'
   const tabKey = tabs.activeKey
+  const firstUser = messages.find(m => m.role === 'user')
+  const title = tabKey ? tabs.nameOf(tabKey) : (firstUser ? firstUser.content.slice(0, 60) : 'Untitled conversation')
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [messages.length, isGenerating, active.id])
   useEffect(() => { const el = area.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 168) + 'px' }, [draft])
