@@ -22,7 +22,7 @@ type Session = {
   tabLabels?: Record<string, string>; tabColors?: Record<string, string>
 }
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
-type Archived = { id: string; title: string; time: string; messages: Message[] }
+type Archived = { id: string; title: string; time: string; messages: Message[]; tabKey?: string }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
 type AppEvent = { id: string; text: string; time: string }
 type Tab = { id: string; url?: string; title?: string; type?: string }
@@ -346,8 +346,9 @@ function App() {
     if (!window.confirm(`Remove “${s.label}”? Its local conversations will be deleted.`)) return
     const rest = sessions.filter(x => x.id !== id)
     setSessions(rest)
-    setMessages(m => { const { [id]: _, ...r } = m; return r })
+    setMessages(m => Object.fromEntries(Object.entries(m).filter(([key]) => key !== id && !key.startsWith(`${id}::`))))
     setHistory(h => { const { [id]: _, ...r } = h; return r })
+    setActiveConversationIds(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id && !key.startsWith(`${id}::`))))
     if (activeId === id) { if (rest.length > 0) setActiveId(rest[0].id); else setView('sessions') }
     logEvent(`Removed session “${s.label}”`)
   }
@@ -361,15 +362,15 @@ function App() {
   }
 
   const newConversation = () => {
-    const cur = messages[active.id] ?? []
+    const targetKey = activeTabKey ? `${active.id}::${activeTabKey}` : active.id
+    const cur = messages[targetKey] ?? messages[active.id] ?? []
     const firstUser = cur.find(m => m.role === 'user')
     if (firstUser) {
-      const entry: Archived = { id: uid('h'), title: firstUser.content.slice(0, 48), time: nowTime(), messages: cur }
+      const entry: Archived = { id: uid('h'), title: firstUser.content.slice(0, 48), time: nowTime(), messages: cur, tabKey: activeTabKey }
       setHistory(h => ({ ...h, [active.id]: [entry, ...(h[active.id] ?? [])].slice(0, 25) }))
     }
-    const targetKey = activeTabKey ? `${active.id}::${activeTabKey}` : active.id
     setMessages(m => ({ ...m, [targetKey]: [] }))
-    setActiveConversationIds(current => ({ ...current, [active.id]: null }))
+    setActiveConversationIds(current => ({ ...current, [messageKey]: null, [active.id]: null }))
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null }
     setGenerating(false)
   }
@@ -377,16 +378,20 @@ function App() {
   const restoreConversation = (h: Archived) => {
     const sessionId = active.id
     setActiveId(sessionId)
-    setMessages(current => ({ ...current, [sessionId]: [...h.messages] }))
-    setActiveConversationIds(current => ({ ...current, [sessionId]: h.id }))
+    const targetKey = h.tabKey ? `${sessionId}::${h.tabKey}` : sessionId
+    setMessages(current => ({ ...current, [targetKey]: [...h.messages] }))
+    if (h.tabKey) assignTab(h.tabKey, sessionId)
+    setActiveConversationIds(current => ({ ...current, [targetKey]: h.id, [sessionId]: h.id }))
     setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
     setExpandedSessions(current => ({ ...current, [sessionId]: true }))
     setView('chat')
   }
   const openConversation = (sessionId: string, conversation: Archived) => {
     setActiveId(sessionId)
-    setMessages(current => ({ ...current, [sessionId]: [...conversation.messages] }))
-    setActiveConversationIds(current => ({ ...current, [sessionId]: conversation.id }))
+    const targetKey = conversation.tabKey ? `${sessionId}::${conversation.tabKey}` : sessionId
+    setMessages(current => ({ ...current, [targetKey]: [...conversation.messages] }))
+    if (conversation.tabKey) assignTab(conversation.tabKey, sessionId)
+    setActiveConversationIds(current => ({ ...current, [targetKey]: conversation.id, [sessionId]: conversation.id }))
     setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
     setExpandedSessions(current => ({ ...current, [sessionId]: true }))
     setView('chat')
