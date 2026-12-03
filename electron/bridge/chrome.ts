@@ -147,8 +147,9 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     if (existingTabs.length > 0) port = undefined
   }
   if (!port) {
+    const mappedPorts = new Set(Object.values(map))
     for (let candidate = 9222; candidate <= 9230; candidate += 1) {
-      if (usedPorts.has(candidate)) continue
+      if (mappedPorts.has(candidate)) continue
       const occupied = await listTabs(candidate)
       if (occupied.length === 0) { port = candidate; break }
     }
