@@ -127,7 +127,8 @@ function App() {
   const replyTimer = useRef<number | null>(null)
 
   const active = useMemo(() => sessions.find(s => s.id === activeId) ?? sessions[0] ?? EMPTY_SESSION, [sessions, activeId])
-  const activeMessages = messages[active.id] ?? []
+  const selectedConversation = activeConversationIds[active.id]
+  const activeMessages = selectedConversation ? ((history[active.id] ?? []).find(item => item.id === selectedConversation)?.messages ?? messages[active.id] ?? []) : (messages[active.id] ?? [])
   const activeTabKey = active.sendTab || active.tabIds?.[0]
 
   const toast = useCallback((text: string) => {
