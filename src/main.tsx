@@ -372,7 +372,7 @@ function App() {
     const cur = messages[targetKey] ?? messages[active.id] ?? []
     const firstUser = cur.find(m => m.role === 'user')
     if (firstUser) {
-      const entry: Archived = { id: uid('h'), title: firstUser.content.slice(0, 48), time: nowTime(), messages: cur, tabKey: activeTabKey }
+      const entry: Archived = { id: uid('h'), title: activeTabKey ? rawTitle(activeTabKey) : firstUser.content.slice(0, 48), time: nowTime(), messages: cur, tabKey: activeTabKey }
       setHistory(h => ({ ...h, [active.id]: [entry, ...(h[active.id] ?? [])].slice(0, 25) }))
     }
     setMessages(m => ({ ...m, [targetKey]: [] }))
