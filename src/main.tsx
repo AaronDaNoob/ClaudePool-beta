@@ -345,6 +345,9 @@ function App() {
 
   const selectSession = (id: string, goChat = true) => {
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
+    const conversationId = activeConversationIds[id]
+    const savedConversation = conversationId ? (history[id] ?? []).find(item => item.id === conversationId) : undefined
+    if (savedConversation) setMessages(current => ({ ...current, [id]: [...savedConversation.messages] }))
     setActiveId(id)
     setExpandedSessions(current => ({ ...current, [id]: true }))
     if (goChat) setView('chat')
