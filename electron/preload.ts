@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('claudePool', {
   getUsageInfo: (tab: { port: number; id: string }) => ipcRenderer.invoke('cp:get-usage', tab),
   focusTab: (tab: { port: number; id: string; url?: string }) => ipcRenderer.invoke('cp:focus-tab', tab),
   sendMessage: (payload: { port: number; id: string; text: string }) => ipcRenderer.invoke('cp:send-message', payload),
+  providerMessage: (payload: { apiKey: string; model: string; text: string }) => ipcRenderer.invoke('cp:provider-message', payload),
   stopGeneration: (payload: { port: number; id: string }) => ipcRenderer.invoke('cp:stop-generation', payload),
   newChat: (payload: { port: number; id: string }) => ipcRenderer.invoke('cp:new-chat', payload),
   insertDraft: (payload: { port: number; id: string; text: string }) => ipcRenderer.invoke('cp:insert-draft', payload),

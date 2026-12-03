@@ -7,6 +7,7 @@ interface Window {
     getUsageInfo: (tab: { port: number; id: string }) => Promise<{ usageText?: string }>
     focusTab: (tab: { port: number; id: string; url?: string }) => Promise<boolean>
     sendMessage: (payload: { port: number; id: string; text: string }) => Promise<{ ok: boolean; response?: string; error?: string; tabId?: string }>
+    providerMessage: (payload: { apiKey: string; model: string; text: string }) => Promise<{ ok: boolean; response?: string; error?: string }>
     stopGeneration: (payload: { port: number; id: string }) => Promise<boolean>
     newChat: (payload: { port: number; id: string }) => Promise<boolean>
     insertDraft: (payload: { port: number; id: string; text: string }) => Promise<{ ok: boolean; error?: string }>

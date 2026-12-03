@@ -6,6 +6,7 @@ import { createStore, StoreInstance } from './store.js'
 import { discoverTabs, openLogin, focusTab, findBrowser, listTabs } from './bridge/chrome.js'
 import { sendMessage, stopGeneration, newChat, insertDraft, pingTab, getUsageInfo } from './bridge/send.js'
 import { validatePort, validateId, validateText, validateProfileId, validateState } from './ipc-validate.js'
+import { sendAnthropic } from './provider.js'
 
 const dirname = typeof __dirname !== 'undefined' ? __dirname : ''
 
@@ -233,6 +234,12 @@ app.whenReady().then(async () => {
     } catch (err: any) {
       return { ok: false, error: err.message || String(err) }
     }
+  })
+
+  ipcMain.handle('cp:provider-message', async (event, payload: { apiKey: string; model: string; text: string }) => {
+    if (!isTrustedSender(event)) return { ok: false, error: 'Unauthorized' }
+    if (typeof payload?.apiKey !== 'string' || typeof payload?.model !== 'string' || typeof payload?.text !== 'string') return { ok: false, error: 'Invalid provider payload' }
+    return await sendAnthropic(payload.apiKey, payload.model, [{ role: 'user', content: payload.text }], text => win?.webContents.send('cp:chunk', { tabKey: `provider:${payload.model}`, text }))
   })
 
   ipcMain.handle('cp:stop-generation', async (event, payload) => {
