@@ -198,6 +198,25 @@ function App() {
   }, [discovery])
 
   useEffect(() => {
+    if (discovery.length === 0) return
+    setHistory(current => {
+      let changed = false
+      const next = { ...current }
+      for (const [sessionId, entries] of Object.entries(current)) {
+        const updated = entries.map(entry => {
+          if (!entry.tabKey || tabNames[entry.tabKey]) return entry
+          const liveTitle = rawTitle(entry.tabKey)
+          if (!liveTitle || liveTitle === entry.title) return entry
+          changed = true
+          return { ...entry, title: liveTitle }
+        })
+        next[sessionId] = updated
+      }
+      return changed ? next : current
+    })
+  }, [discovery, tabNames])
+
+  useEffect(() => {
     const fetchUsage = async () => {
       if (!window.claudePool) return
       for (const item of discovery) {
