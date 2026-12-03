@@ -154,11 +154,15 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     if (await isPortInUse(port)) port = undefined
   }
   if (!port) {
-    for (let candidate = 9222; candidate <= 9250; candidate += 1) {
+    for (let candidate = 9222; candidate <= 9300; candidate += 1) {
       if (!(await isPortInUse(candidate))) { port = candidate; break }
     }
   }
-  if (!port) return false
+  if (!port) {
+    port = 9251
+    while (await isPortInUse(port) && port < 9300) port += 1
+  }
+  if (await isPortInUse(port)) return false
   map[profileId] = port
   await fs.mkdir(userDataDir, { recursive: true })
   await fs.writeFile(profilesJsonPath, JSON.stringify(map, null, 2), 'utf8')
