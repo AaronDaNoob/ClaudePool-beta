@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowUp, Bell, Check, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
-  MessageSquare, Moon, PanelLeftClose, Plus, Radio, RefreshCw, Search, Settings,
+  ArrowUp, Bell, Check, ChevronRight, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
+  MessageSquare, Moon, PanelLeftClose, Pencil, Plus, Radio, RefreshCw, Search, Settings,
   Square, Sun, Trash2, Users, X,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -15,18 +15,41 @@ import './polish.css'
 
 type Status = 'connected' | 'idle' | 'offline'
 type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'settings'
-type Session = { id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string; color: string; latency: string; tabIds?: string[]; tabLabels?: Record<string, string>; tabColors?: Record<string, string>; sendTab?: string; receiveTab?: string }
+type Session = {
+  id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string
+  color: string; latency: string; tabIds?: string[]; sendTab?: string; receiveTab?: string
+  /** legacy fields from older saves; migrated into the global tabNames / tabColors maps on load */
+  tabLabels?: Record<string, string>; tabColors?: Record<string, string>
+}
 type Message = { role: 'user' | 'assistant'; content: string; time: string }
 type Archived = { id: string; title: string; time: string; messages: Message[] }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
 type AppEvent = { id: string; text: string; time: string }
 type Tab = { id: string; url?: string; title?: string; type?: string }
 type Discovery = Array<{ port: number; tabs: Tab[] }>
+type TabInfo = { key: string; port: number; tab: Tab }
 
-/* ───────────────────────── data ───────────────────────── */
+/** Everything the UI needs to know about Claude tabs: names, colours, which one is active. */
+type TabApi = {
+  list: TabInfo[]
+  activeKey?: string
+  nameOf: (key: string) => string
+  rawTitle: (key: string) => string
+  isRenamed: (key: string) => boolean
+  colorOf: (key?: string, fallback?: string) => string
+  sessionColor: (s: Session) => string
+  isDetected: (key?: string) => boolean
+  rename: (key: string, name: string) => void
+  recolor: (key: string, color: string) => void
+  /** make `key` the Claude tab used by a session (defaults to the active session) */
+  assign: (key: string, sessionId?: string) => void
+}
+
+/* ───────────────────────── data & helpers ───────────────────────── */
 
 const PALETTE = ['#d97757', '#8b9cf6', '#62c7a7', '#e0b05c', '#c78bd9', '#6cb8e6']
 const BROWSERS = ['Chrome', 'Edge', 'Firefox', 'Brave']
+const DEFAULT_ACCENT = '#d97757'
 
 const initialSessions: Session[] = [
   { id: 'work', label: 'Work · Claude Pro', browser: 'Chrome', profile: 'Work', status: 'offline', active: 'Not detected', availability: 'Add a Claude tab', color: '#d97757', latency: '—' },
@@ -34,6 +57,7 @@ const initialSessions: Session[] = [
   { id: 'research', label: 'Research lab', browser: 'Chrome', profile: 'Research', status: 'offline', active: 'Not detected', availability: 'Add a Claude tab', color: '#62c7a7', latency: '—' },
   { id: 'archive', label: 'Archive account', browser: 'Edge', profile: 'Archive', status: 'offline', active: '2 days ago', availability: 'Browser closed', color: '#8b929d', latency: '—' },
 ]
+const EMPTY_SESSION: Session = { id: 'none', label: 'No session', browser: '—', profile: '—', status: 'offline', active: '—', availability: 'Register a session', color: DEFAULT_ACCENT, latency: '—' }
 
 const initialMessages: Record<string, Message[]> = {
   work: [{ role: 'assistant', content: 'Good morning. I’m connected to your **Work · Claude Pro** browser session. What are we building today?', time: '09:41' }],
@@ -49,6 +73,18 @@ const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minut
 const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const statusLabel = (s: Status) => (s === 'connected' ? 'Connected' : s === 'idle' ? 'Idle' : 'Offline')
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+const cssVars = (v: Record<string, string>) => v as React.CSSProperties
+
+const hashStr = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) }
+const hashColor = (key: string) => PALETTE[hashStr(key) % PALETTE.length]
+/** readable text colour (dark/light) on top of an arbitrary highlight colour */
+const inkFor = (hex: string) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#fff'
+  const n = parseInt(m[1], 16)
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 175 ? '#1f1e1d' : '#fff'
+}
+const cleanTitle = (t?: string) => (t || '').replace(/\s*[-–—|]\s*Claude\s*$/i, '').trim()
 
 /* only real claude.ai pages: drop iframes such as isolated-segment.html */
 const cleanDiscovery = (d: Discovery): Discovery => d.map(i => ({ ...i, tabs: i.tabs.filter(t => (t.type ? t.type === 'page' : true) && !t.url?.includes('isolated-segment')) }))
@@ -73,43 +109,11 @@ function App() {
   const [events, setEvents] = useState<AppEvent[]>([{ id: 'e0', text: 'Bridge started and listening on localhost', time: nowTime() }])
   const [unread, setUnread] = useState(1)
   const [discovery, setDiscovery] = useState<Discovery>([])
-  useEffect(() => {
-    const rename = (event: Event) => { const detail = (event as CustomEvent<{key:string;name:string}>).detail; setTabNames(current => ({ ...current, [detail.key]: detail.name })) }
-    window.addEventListener('claudepool:rename-tab', rename)
-    return () => window.removeEventListener('claudepool:rename-tab', rename)
-  }, [])
-  useEffect(() => {
-    const detectedIds = new Set(discovery.flatMap(item => item.tabs.map(tab => tab.id)))
-    setSessions(current => current.map(session => {
-      const linked = session.tabIds?.some(tabKey => detectedIds.has(tabKey.split(':').slice(1).join(':')))
-      if (linked) return { ...session, status: 'connected', active: 'Just now', availability: 'Ready' }
-      if (session.tabIds?.length || session.availability === 'Ready' || session.status === 'connected') return { ...session, status: 'offline', availability: 'Add a Claude tab', latency: '—' }
-      return session
-    }))
-  }, [discovery])
+  const [bridgeUp, setBridgeUp] = useState(false)
   const [usageMap, setUsageMap] = useState<Record<string, string>>({})
   const [tabColors, setTabColors] = useState<Record<string, string>>({})
   const [tabNames, setTabNames] = useState<Record<string, string>>({})
   const [expandedSessions, setExpandedSessions] = useState<Record<string, boolean>>({})
-  const setSessionTab = (sessionId: string, kind: 'sendTab' | 'receiveTab', key: string) => setSessions(current => current.map(session => session.id === sessionId ? { ...session, [kind]: key, tabIds: Array.from(new Set([...(session.tabIds || []), key])) } : session))
-  useEffect(() => {
-    const fetchUsage = async () => {
-      if (!window.claudePool) return
-      for (const item of discovery) {
-        for (const t of item.tabs) {
-          try {
-            const res = await window.claudePool.getUsageInfo({ port: item.port, id: t.id })
-            if (res?.usageText) {
-              setUsageMap(m => ({ ...m, [`${item.port}:${t.id}`]: res.usageText! }))
-            }
-          } catch {}
-        }
-      }
-    }
-    void fetchUsage()
-    const t = setInterval(fetchUsage, 15000)
-    return () => clearInterval(t)
-  }, [discovery])
   const [scanning, setScanning] = useState(false)
   const [checking, setChecking] = useState(false)
   const [lastSync, setLastSync] = useState(Date.now())
@@ -121,8 +125,9 @@ function App() {
   const [modal, setModal] = useState<null | 'register' | 'palette' | 'help' | 'bell'>(null)
   const replyTimer = useRef<number | null>(null)
 
-  const active = useMemo(() => sessions.find(s => s.id === activeId) ?? sessions[0], [sessions, activeId])
+  const active = useMemo(() => sessions.find(s => s.id === activeId) ?? sessions[0] ?? EMPTY_SESSION, [sessions, activeId])
   const activeMessages = messages[active.id] ?? []
+  const activeTabKey = active.sendTab || active.tabIds?.[0]
 
   const toast = useCallback((text: string) => {
     const id = uid('t')
@@ -134,13 +139,84 @@ function App() {
     setUnread(n => n + 1)
   }, [])
 
+  /* ── Claude tabs: names, colours, active tab ── */
+  const allTabs = useMemo<TabInfo[]>(() => discovery.flatMap(i => i.tabs.map(tab => ({ key: `${i.port}:${tab.id}`, port: i.port, tab }))), [discovery])
+  const rawTitle = (key: string) => cleanTitle(allTabs.find(t => t.key === key)?.tab.title) || `Claude tab · ${key.split(':')[0]}`
+  const nameOf = (key: string) => tabNames[key]?.trim() || rawTitle(key)
+  const colorOf = (key?: string, fallback: string = DEFAULT_ACCENT) => (key ? tabColors[key] ?? hashColor(key) : fallback)
+  const renameTab = (key: string, name: string) => setTabNames(cur => {
+    const next = { ...cur }; const v = name.trim()
+    if (v && v !== rawTitle(key)) next[key] = v; else delete next[key]
+    return next
+  })
+  const assignTab = (key: string, sessionId: string = active.id) => setSessions(cur => cur.map(s => s.id === sessionId
+    ? { ...s, sendTab: key, receiveTab: key, tabIds: Array.from(new Set([...(s.tabIds || []), key])) } : s))
+  const tabs: TabApi = {
+    list: allTabs, activeKey: activeTabKey, nameOf, rawTitle,
+    isRenamed: key => !!tabNames[key]?.trim(),
+    colorOf,
+    sessionColor: s => colorOf(s.sendTab || s.tabIds?.[0], s.color),
+    isDetected: key => !!key && allTabs.some(t => t.key === key),
+    rename: renameTab,
+    recolor: (key, color) => setTabColors(cur => ({ ...cur, [key]: color })),
+    assign: assignTab,
+  }
+  /* the highlight colour of the whole app follows the active Claude tab */
+  const accent = colorOf(activeTabKey, active.color)
+
+  /* keep session status in sync with detected tabs (only touches state when something changed) */
+  useEffect(() => {
+    const detectedIds = new Set(discovery.flatMap(item => item.tabs.map(tab => tab.id)))
+    setSessions(current => {
+      let changed = false
+      const next = current.map(session => {
+        const linked = session.tabIds?.some(tabKey => detectedIds.has(tabKey.split(':').slice(1).join(':')))
+        if (linked) {
+          if (session.status === 'connected' && session.availability === 'Ready') return session
+          changed = true
+          return { ...session, status: 'connected' as Status, active: 'Just now', availability: 'Ready' }
+        }
+        if (session.tabIds?.length || session.availability === 'Ready' || session.status === 'connected') {
+          if (session.status === 'offline' && session.availability === 'Add a Claude tab' && session.latency === '—') return session
+          changed = true
+          return { ...session, status: 'offline' as Status, active: nowTime(), availability: 'Add a Claude tab', latency: '—' }
+        }
+        return session
+      })
+      return changed ? next : current
+    })
+  }, [discovery])
+
+  useEffect(() => {
+    const fetchUsage = async () => {
+      if (!window.claudePool) return
+      for (const item of discovery) {
+        for (const t of item.tabs) {
+          try {
+            const res = await window.claudePool.getUsageInfo({ port: item.port, id: t.id })
+            if (res?.usageText) setUsageMap(m => ({ ...m, [`${item.port}:${t.id}`]: res.usageText! }))
+          } catch { /* ignore */ }
+        }
+      }
+    }
+    void fetchUsage()
+    const t = setInterval(fetchUsage, 15000)
+    return () => clearInterval(t)
+  }, [discovery])
+
   /* persistence: bridge if present, otherwise localStorage */
   useEffect(() => {
     const apply = (state: any) => {
       if (state?.sessions) setSessions(state.sessions)
       if (state?.messages) setMessages(state.messages)
-      if (state?.tabColors) setTabColors(state.tabColors)
-      if (state?.tabNames) setTabNames(state.tabNames)
+      /* migrate names/colours that older versions stored on each session */
+      const legacyNames: Record<string, string> = {}; const legacyColors: Record<string, string> = {}
+      for (const s of (state?.sessions ?? []) as Session[]) {
+        Object.entries(s.tabLabels ?? {}).forEach(([k, v]) => { if (v?.trim()) legacyNames[k] = v.trim() })
+        Object.entries(s.tabColors ?? {}).forEach(([k, v]) => { if (v) legacyColors[k] = v })
+      }
+      setTabColors({ ...legacyColors, ...(state?.tabColors ?? {}) })
+      setTabNames({ ...legacyNames, ...(state?.tabNames ?? {}) })
       if (state?.expandedSessions) setExpandedSessions(state.expandedSessions)
       if (state?.activeId) setActiveId(state.activeId)
       if (state?.history) setHistory(state.history)
@@ -165,8 +241,12 @@ function App() {
   useEffect(() => {
     let cancelled = false
     const refresh = async () => {
-      if (cancelled || scanning || !window.claudePool) return
-      try { const result = await window.claudePool.discoverTabs(); if (!cancelled) { setDiscovery(cleanDiscovery(result || [])); setLastSync(Date.now()) } } catch { /* bridge may be unavailable */ }
+      if (cancelled || scanning) return
+      if (!window.claudePool) { setBridgeUp(false); return }
+      try {
+        const result = await window.claudePool.discoverTabs()
+        if (!cancelled) { setDiscovery(cleanDiscovery(result || [])); setLastSync(Date.now()); setBridgeUp(true) }
+      } catch { if (!cancelled) setBridgeUp(false) }
     }
     void refresh()
     const timer = window.setInterval(() => void refresh(), 5000)
@@ -186,8 +266,9 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  /* actions */
+  /* ── actions ── */
   const patchSession = (id: string, patch: Partial<Session>) => setSessions(cur => cur.map(s => (s.id === id ? { ...s, ...patch } : s)))
+  const renameSession = (id: string, label: string) => { if (label.trim()) patchSession(id, { label: label.trim() }) }
 
   const scanBridge = async () => {
     setScanning(true)
@@ -199,8 +280,7 @@ function App() {
         const opened = await window.claudePool.openLogin({ profileId })
         if (opened) toast('Opened a new Chrome Claude login window — sign in there')
         else toast('Could not open Chrome. Check that Google Chrome is installed.')
-        const res = cleanDiscovery((await window.claudePool.discoverTabs()) || [])
-        setDiscovery(res)
+        setDiscovery(cleanDiscovery((await window.claudePool.discoverTabs()) || []))
       }
       setLastSync(Date.now())
     } catch { toast('Could not open a new Chrome login window') }
@@ -209,13 +289,12 @@ function App() {
 
   const checkConnection = async () => {
     if (checking) return
-    const tabKey = active.sendTab || active.receiveTab
-    const [portText, id] = tabKey ? tabKey.split(':') : []
+    const [portText, id] = activeTabKey ? activeTabKey.split(':') : []
     const port = portText ? Number(portText) : NaN
     if (!window.claudePool || !Number.isInteger(port) || !id) { toast(`${active.label} has no selected Claude tab`); return }
     setChecking(true)
     const result = await window.claudePool.pingTab({ port, id })
-    if (result.ok) { patchSession(active.id, { status: 'connected', latency: `${result.ms ?? 0} ms`, active: 'Just now', availability: 'Ready' }); toast(`${active.label} responded in ${result.ms ?? 0} ms`) }
+    if (result.ok) { patchSession(active.id, { status: 'connected', latency: `${result.ms ?? 0} ms`, active: 'Just now', availability: 'Ready' }); toast(`${nameOf(activeTabKey!)} responded in ${result.ms ?? 0} ms`) }
     else { patchSession(active.id, { status: 'offline', latency: '—', availability: 'Re-link a Claude tab' }); toast(result.error || 'Selected Claude tab is unavailable') }
     setLastSync(Date.now())
     setChecking(false)
@@ -226,24 +305,26 @@ function App() {
     void window.claudePool.focusTab({ port, id: tab.id, url: tab.url })
   }
   const focusClaudeTab = () => {
-    const found = discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).find(t => t.url?.includes('claude.ai'))
-    if (found) focusTab(found.port, found)
-    else toast('No Claude tab detected yet — scan browsers first')
+    const found = allTabs.find(t => t.key === activeTabKey) ?? allTabs.find(t => t.tab.url?.includes('claude.ai'))
+    if (found) focusTab(found.port, found.tab)
+    else toast('No Claude tab detected yet — add one from Sessions')
   }
   const migrateToTab = async (port: number, tab: Tab) => {
-    const transcript = activeMessages.map(message => `${message.role === 'user' ? 'User' : 'Claude'}: ${message.content}`).join('\\n\\n')
-    const context = transcript ? `Conversation context from ClaudePool:\\n\\n${transcript}` : ''
+    const transcript = activeMessages.map(message => `${message.role === 'user' ? 'User' : 'Claude'}: ${message.content}`).join('\n\n')
+    const context = transcript ? `Conversation context from ClaudePool:\n\n${transcript}` : ''
     const result = window.claudePool && context ? await window.claudePool.insertDraft({ port, id: tab.id, text: context }) : { ok: false }
-    if (!result.ok) await navigator.clipboard?.writeText(context)
+    if (!result.ok && context) await navigator.clipboard?.writeText(context)
     focusTab(port, tab)
-    patchSession(active.id, { sendTab: `${port}:${tab.id}`, receiveTab: `${port}:${tab.id}`, tabIds: Array.from(new Set([...(active.tabIds || []), `${port}:${tab.id}`])) })
-    toast(result.ok ? 'Conversation context inserted into the selected Claude tab.' : 'Context copied to clipboard; focus the selected tab and paste it.')
+    assignTab(`${port}:${tab.id}`)
+    toast(!context ? 'Switched to the selected Claude tab.' : result.ok ? 'Conversation context inserted into the selected Claude tab.' : 'Context copied to clipboard; focus the selected tab and paste it.')
   }
 
-  const registerSession = (label: string, browser: string, profile: string, tabIds: string[] = []) => {
+  const registerSession = (label: string, browser: string, profile: string, tabIds: string[] = [], tabLabels: Record<string, string> = {}) => {
     const id = uid('session')
     const name = label.trim() || `${browser} session`
-    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, tabLabels: {}, tabColors: {}, sendTab: tabIds[0], receiveTab: tabIds[0] }])
+    setSessions(cur => [...cur, { id, label: name, browser, profile: profile.trim() || 'Default', status: 'connected', active: 'Just now', availability: 'Ready', color: PALETTE[cur.length % PALETTE.length], latency: '—', tabIds, sendTab: tabIds[0], receiveTab: tabIds[0] }])
+    const named = Object.entries(tabLabels).filter(([k, v]) => tabIds.includes(k) && v.trim())
+    if (named.length) setTabNames(cur => { const next = { ...cur }; named.forEach(([k, v]) => { next[k] = v.trim() }); return next })
     setActiveId(id); setView('chat'); setModal(null)
     logEvent(`Registered session “${name}” with ${tabIds.length} tab(s)`); toast(`Registered ${name}`)
   }
@@ -251,7 +332,6 @@ function App() {
   const removeSession = (id: string) => {
     const s = sessions.find(x => x.id === id)
     if (!s) return
-
     if (!window.confirm(`Remove “${s.label}”? Its local conversations will be deleted.`)) return
     const rest = sessions.filter(x => x.id !== id)
     setSessions(rest)
@@ -281,12 +361,12 @@ function App() {
 
   const restoreConversation = (h: Archived) => {
     setMessages(m => ({ ...m, [active.id]: h.messages }))
-    setHistory(cur => ({ ...cur, [active.id]: cur[active.id] ?? [] }))
+    setHistory(cur => ({ ...cur, [active.id]: (cur[active.id] ?? []).filter(x => x.id !== h.id) }))
   }
   const openConversation = (sessionId: string, conversation: Archived) => {
     setActiveId(sessionId)
     setMessages(current => ({ ...current, [sessionId]: conversation.messages }))
-    setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
+    setHistory(current => ({ ...current, [sessionId]: (current[sessionId] ?? []).filter(item => item.id !== conversation.id) }))
     setView('chat')
   }
 
@@ -299,84 +379,59 @@ function App() {
     setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'user', content: text, time: nowTime() }] }))
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
+    const reply = (content: string) => setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content }] }))
     try {
-      const tabKey = active.sendTab
-      const [portStr, tabId] = tabKey ? tabKey.split(':') : []
+      const [portStr, tabId] = activeTabKey ? activeTabKey.split(':') : []
       const port = portStr ? parseInt(portStr, 10) : NaN
-      const detected = (!isNaN(port) && tabId && discovery.some(item => item.port === port && item.tabs.some(tab => tab.id === tabId)))
-        ? { port, id: tabId }
-        : null
-
+      const detected = (!isNaN(port) && tabId && discovery.some(item => item.port === port && item.tabs.some(tab => tab.id === tabId))) ? { port, id: tabId } : null
       if (window.claudePool && detected) {
         const res = await window.claudePool.sendMessage({ port: detected.port, id: detected.id, text })
         if (res?.ok) {
-          if (res.response) setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: res.response! }] }))
+          if (res.response) reply(res.response)
           else toast('Sent, but no reply was captured from the selected Claude tab.')
         } else {
           const err = res?.error || 'Failed to deliver message to Claude tab.'
-          toast(err)
-          setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `**Error:** ${err}` }] }))
+          toast(err); reply(`**Error:** ${err}`)
         }
       } else {
         toast('No connected Claude tab found. Please scan or add a Claude tab first.')
-        setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `**Error:** No connected Claude browser tab found on port 9222.` }] }))
+        reply('**Error:** No connected Claude browser tab found for this session. Pick a tab in the header or add one from Sessions.')
       }
     } catch (e: any) {
       toast(`Communication error: ${e?.message || e}`)
-      setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content: `**Error:** Communication failure with browser session.` }] }))
+      reply('**Error:** Communication failure with browser session.')
     } finally {
       setGenerating(false); replyTimer.current = null
     }
   }
   const stop = () => { if (replyTimer.current) clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
 
-  const ctx = { sessions, active, selectSession, patchSession, setSessionTab: (kind: 'sendTab' | 'receiveTab', key: string) => setSessionTab(active.id, kind, key) }
+  const ctx = { sessions, active, selectSession, patchSession, tabs }
 
   return (
-    <div className="app-shell">
-      <aside className={sidebar ? 'sidebar' : 'sidebar collapsed'}>
-        <div className="brand">
-          <div className="brand-mark"><Spark size={22} /></div>
-          {sidebar && <span>ClaudePool</span>}
-        </div>
-        {sidebar && <div className="workspace-label">Workspace <button onClick={() => setSidebar(false)} aria-label="Collapse sidebar"><PanelLeftClose size={14} /></button></div>}
-        <nav>
-          <NavItem icon={<MessageSquare size={17} />} label="Conversations" active={view === 'chat'} onClick={() => setView('chat')} show={sidebar} />
-          <NavItem icon={<Users size={17} />} label="Sessions" active={view === 'sessions'} onClick={() => setView('sessions')} show={sidebar} />
-          <NavItem icon={<Radio size={17} />} label="Routing" active={view === 'routing'} onClick={() => setView('routing')} show={sidebar} />
-           <NavItem icon={<Clock3 size={17} />} label="Usage" active={view === 'usage'} onClick={() => setView('usage')} show={sidebar} />
-          {!sidebar && <NavItem icon={<Settings size={17} />} label="Settings" active={view === 'settings'} onClick={() => setView('settings')} show={false} />}
-        </nav>
-        {sidebar && <>
-          <div className="section-label">Sessions <button className="icon-btn" onClick={() => setModal('register')} aria-label="Register session"><Plus size={14} /></button></div>
-<div className="session-list">
-             {sessions.map(s => <div className="session-group" key={s.id}><button className={'mini-session ' + (s.id === active.id ? 'selected' : '')} onClick={() => { selectSession(s.id); setExpandedSessions(current => ({ ...current, [s.id]: true })) }}><span className={'status-dot ' + s.status} /><span className="truncate">{s.label}</span><span className="session-count">{(history[s.id] ?? []).length || ''}</span></button>{expandedSessions[s.id] && (history[s.id] ?? []).slice(0, 6).map(conversation => <button className="conversation-nav-item" key={conversation.id} title={conversation.title} onClick={() => openConversation(s.id, conversation)}><MessageSquare size={12} /><span>{conversation.title}</span></button>)}</div>)}
-           </div>
-          <div className="sidebar-bottom">
-            <button className={view === 'settings' ? 'on' : ''} onClick={() => setView('settings')}><Settings size={16} /> Settings</button>
-            <button onClick={() => setModal('help')}><CircleHelp size={16} /> Help &amp; shortcuts <span className="shortcut">?</span></button>
-            
-          </div>
-        </>}
-      </aside>
+    <div className="app-shell" style={cssVars({ '--tab': accent, '--tab-ink': inkFor(accent) })}>
+      <Sidebar
+        open={sidebar} setOpen={setSidebar} view={view} setView={setView} sessions={sessions} active={active} tabs={tabs}
+        history={history} expanded={expandedSessions} setExpanded={setExpandedSessions} selectSession={selectSession}
+        openConversation={openConversation} renameSession={renameSession} onRegister={() => setModal('register')} onHelp={() => setModal('help')} />
 
       <main className="main">
         <header className="topbar">
           <div className="breadcrumbs">
-            {!sidebar && <button className="icon-btn" onClick={() => setSidebar(true)} aria-label="Expand sidebar"><PanelLeftClose size={16} style={{ transform: 'scaleX(-1)' }} /></button>}
             <strong>{view === 'chat' ? 'Conversations' : view[0].toUpperCase() + view.slice(1)}</strong>
+            {view === 'chat' && activeTabKey && <span className="crumb-tab">/ <i className="tab-dot" style={cssVars({ '--row': accent })} /> <span className="truncate">{nameOf(activeTabKey)}</span></span>}
           </div>
           <div className="top-actions">
-            <button className="connection-pill" onClick={() => void scanBridge()} disabled={scanning}>
-              <span className="live-dot" /> {scanning ? 'Checking…' : 'Bridge online'}
-            </button>
+            <div className="status-pill" title={bridgeUp ? 'Local bridge is responding' : 'Local bridge is not responding'}>
+              <span className={'live-dot' + (bridgeUp ? '' : ' off')} /> {bridgeUp ? 'Bridge online' : 'Bridge offline'}
+            </div>
             <div className="pop-anchor">
               <button className="icon-btn" aria-label="Notifications" onClick={() => { setModal(modal === 'bell' ? null : 'bell'); setUnread(0) }}>
                 <Bell size={17} />{unread > 0 && <i className="badge-dot" />}
               </button>
               {modal === 'bell' && <>
                 <div className="popover-dismiss" onClick={() => setModal(null)} />
-                <div className="popover right">
+                <div className="popover">
                   <div className="popover-title">Activity</div>
                   {events.map(e => <div className="popover-item static" key={e.id}><span>{e.text}</span><small>{e.time}</small></div>)}
                 </div>
@@ -388,25 +443,27 @@ function App() {
 
         {view === 'chat' && <ChatView {...ctx} messages={activeMessages} draft={draft} setDraft={setDraft} send={send} stop={stop}
           isGenerating={isGenerating} newConversation={newConversation} history={history[active.id] ?? []} restore={restoreConversation}
-          checking={checking} checkConnection={() => void checkConnection()} focusClaudeTab={focusClaudeTab} migrateToTab={migrateToTab} discovery={discovery} enterToSend={prefs.enterToSend} />}
+          checking={checking} checkConnection={() => void checkConnection()} focusClaudeTab={focusClaudeTab} migrateToTab={migrateToTab} enterToSend={prefs.enterToSend} />}
         {view === 'sessions' && <SessionsView {...ctx} onRegister={() => setModal('register')} onScan={() => void scanBridge()} scanning={scanning}
-          discovery={discovery} focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} tabColors={tabColors} tabNames={tabNames} />}
+          focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} usageMap={usageMap} />}
         {view === 'routing' && <RoutingView {...ctx} messages={messages} />}
-        {view === 'usage' && <UsageView discovery={discovery} usageMap={usageMap} focusTab={focusTab} />}
+        {view === 'usage' && <UsageView tabs={tabs} usageMap={usageMap} focusTab={focusTab} />}
         {view === 'settings' && <SettingsView prefs={prefs} setPrefs={setPrefs} onReset={() => {
           if (!window.confirm('Reset all local sessions, conversations and settings?')) return
-          setSessions(initialSessions); setMessages(initialMessages); setHistory({}); setPrefs(defaultPrefs); setActiveId('work'); toast('Local data reset')
+          setSessions(initialSessions); setMessages(initialMessages); setHistory({}); setPrefs(defaultPrefs); setActiveId('work')
+          setTabNames({}); setTabColors({}); setExpandedSessions({}); toast('Local data reset')
         }} />}
       </main>
 
-      {modal === 'register' && <RegisterModal discovery={discovery} usageMap={usageMap} onClose={() => setModal(null)} onSubmit={(label, browser, profile, tabIds, tabLabels) => { registerSession(label, browser, profile, tabIds); setSessions(current => current.map(session => session.label === (label || 'Claude session') ? { ...session, tabLabels } : session)) }} onFocus={focusTab} />}
+      {modal === 'register' && <RegisterModal tabs={tabs} usageMap={usageMap} onClose={() => setModal(null)} onSubmit={registerSession} />}
       {modal === 'help' && <HelpModal onClose={() => setModal(null)} />}
       {modal === 'palette' && <PaletteModal onClose={() => setModal(null)} items={[
-        ...(['chat', 'sessions', 'routing', 'settings'] as View[]).map(v => ({ id: 'v-' + v, label: `Go to ${v === 'chat' ? 'Conversations' : v[0].toUpperCase() + v.slice(1)}`, hint: 'View', run: () => setView(v) })),
+        ...(['chat', 'sessions', 'routing', 'usage', 'settings'] as View[]).map(v => ({ id: 'v-' + v, label: `Go to ${v === 'chat' ? 'Conversations' : v[0].toUpperCase() + v.slice(1)}`, hint: 'View', run: () => setView(v) })),
         ...sessions.map(s => ({ id: 's-' + s.id, label: `Switch to ${s.label}`, hint: statusLabel(s.status), run: () => selectSession(s.id) })),
+        ...allTabs.map(t => ({ id: 't-' + t.key, label: `Use Claude tab: ${nameOf(t.key)}`, hint: `Port ${t.port}`, run: () => assignTab(t.key) })),
         { id: 'a-new', label: 'New conversation', hint: 'Action', run: () => { setView('chat'); newConversation() } },
         { id: 'a-reg', label: 'Register session…', hint: 'Action', run: () => setModal('register') },
-        { id: 'a-scan', label: 'Scan browsers', hint: 'Action', run: () => void scanBridge() },
+        { id: 'a-scan', label: 'Add Claude tab', hint: 'Action', run: () => void scanBridge() },
         { id: 'a-theme', label: `Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`, hint: 'Action', run: () => setPrefs(p => ({ ...p, theme: p.theme === 'dark' ? 'light' : 'dark' })) },
       ]} />}
 
@@ -417,13 +474,59 @@ function App() {
 
 /* ───────────────────────── shared bits ───────────────────────── */
 
-type Ctx = { sessions: Session[]; active: Session; selectSession: (id: string, goChat?: boolean) => void; patchSession: (id: string, p: Partial<Session>) => void }
+type Ctx = { sessions: Session[]; active: Session; selectSession: (id: string, goChat?: boolean) => void; patchSession: (id: string, p: Partial<Session>) => void; tabs: TabApi }
 
 function NavItem({ icon, label, active, onClick, show }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void; show: boolean }) {
   return <button className={'nav-item ' + (active ? 'active' : '')} onClick={onClick} title={label} aria-label={label}>{icon}{show && <span>{label}</span>}</button>
 }
-function Detail({ label, value }: { label: string; value: string }) { return <div className="detail"><span>{label}</span><strong>{value}</strong></div> }
+function Detail({ label, children }: { label: string; children: React.ReactNode }) { return <div className="detail"><span>{label}</span><strong>{children}</strong></div> }
 function Stat({ label, value }: { label: string; value: string }) { return <div className="stat"><span>{label}</span><strong>{value}</strong></div> }
+
+/** Click the pencil (or double-click the text) to rename. Enter saves, Esc cancels, empty resets to default. */
+function InlineName({ value, onSave, label = 'Rename', className = '' }: { value: string; onSave: (v: string) => void; label?: string; className?: string }) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(value)
+  const input = useRef<HTMLInputElement>(null)
+  const settled = useRef(false)
+  useEffect(() => { if (editing) { input.current?.focus(); input.current?.select() } }, [editing])
+  const start = (e: React.SyntheticEvent) => { e.stopPropagation(); settled.current = false; setText(value); setEditing(true) }
+  const finish = (save: boolean) => {
+    if (settled.current) return
+    settled.current = true
+    setEditing(false)
+    if (save && text.trim() !== value) onSave(text.trim())
+  }
+  if (editing) {
+    return <input ref={input} className="inline-input" value={text} maxLength={60} aria-label={label}
+      onChange={e => setText(e.target.value)}
+      onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
+      onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false) }}
+      onBlur={() => finish(true)} />
+  }
+  return (
+    <span className={'inline-name ' + className}>
+      <span className="truncate" title={value} onDoubleClick={start}>{value}</span>
+      <button type="button" className="rename-btn" onClick={start} aria-label={label} title={label}><Pencil size={12} /></button>
+    </span>
+  )
+}
+
+function ColorDot({ color, onChange, label }: { color: string; onChange: (c: string) => void; label: string }) {
+  const [open, setOpen] = useState(false)
+  const hex = /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_ACCENT
+  return (
+    <span className="color-anchor" onClick={e => e.stopPropagation()}>
+      <button type="button" className="color-dot" style={{ background: color }} onClick={() => setOpen(o => !o)} aria-label={label} title="Change colour" />
+      {open && <>
+        <div className="popover-dismiss" onClick={() => setOpen(false)} />
+        <div className="color-pop" role="dialog" aria-label={label}>
+          {PALETTE.map(c => <button type="button" key={c} className={'swatch' + (c.toLowerCase() === hex.toLowerCase() ? ' on' : '')} style={{ background: c }} onClick={() => { onChange(c); setOpen(false) }} aria-label={c} />)}
+          <label className="swatch custom" title="Custom colour"><input type="color" value={hex} onChange={e => onChange(e.target.value)} /><Plus size={12} /></label>
+        </div>
+      </>}
+    </span>
+  )
+}
 
 function MessageBubble({ message }: { message: Message }) {
   const [copied, setCopied] = useState(false)
@@ -441,20 +544,110 @@ function MessageBubble({ message }: { message: Message }) {
   )
 }
 
+/* ───────────────────────── sidebar ───────────────────────── */
+
+function Sidebar(p: {
+  open: boolean; setOpen: (v: boolean) => void; view: View; setView: (v: View) => void; sessions: Session[]; active: Session; tabs: TabApi
+  history: Record<string, Archived[]>; expanded: Record<string, boolean>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  selectSession: (id: string, goChat?: boolean) => void; openConversation: (sessionId: string, c: Archived) => void
+  renameSession: (id: string, label: string) => void; onRegister: () => void; onHelp: () => void
+}) {
+  const { open, view, tabs, active } = p
+  const rowKey = (e: React.KeyboardEvent, fn: () => void) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } }
+  return (
+    <aside className={'sidebar' + (open ? '' : ' collapsed')}>
+      <div className="sidebar-head">
+        <div className="brand"><span className="brand-mark"><Spark size={22} /></span>{open && <span>ClaudePool</span>}</div>
+        {open && <button className="icon-btn" onClick={() => p.setOpen(false)} aria-label="Collapse sidebar"><PanelLeftClose size={16} /></button>}
+      </div>
+      {!open && <button className="icon-btn sidebar-expand" onClick={() => p.setOpen(true)} aria-label="Expand sidebar"><PanelLeftClose size={16} style={{ transform: 'scaleX(-1)' }} /></button>}
+
+      <nav>
+        <NavItem icon={<MessageSquare size={17} />} label="Conversations" active={view === 'chat'} onClick={() => p.setView('chat')} show={open} />
+        <NavItem icon={<Users size={17} />} label="Sessions" active={view === 'sessions'} onClick={() => p.setView('sessions')} show={open} />
+        <NavItem icon={<Radio size={17} />} label="Routing" active={view === 'routing'} onClick={() => p.setView('routing')} show={open} />
+        <NavItem icon={<Clock3 size={17} />} label="Usage" active={view === 'usage'} onClick={() => p.setView('usage')} show={open} />
+      </nav>
+
+      {open && <div className="section-label"><span>Sessions</span><button className="icon-btn small" onClick={p.onRegister} aria-label="Register session" title="Register session"><Plus size={14} /></button></div>}
+
+      <div className="session-list">
+        {p.sessions.map(s => {
+          const isActive = s.id === active.id
+          const color = tabs.sessionColor(s)
+          if (!open) {
+            return (
+              <button key={s.id} className={'avatar-btn' + (isActive ? ' selected' : '') + (s.status === 'offline' ? ' is-offline' : '')} title={s.label}
+                style={cssVars({ '--row': color, '--ink': inkFor(color) })} onClick={() => p.selectSession(s.id)}>
+                <span className="avatar">{s.label.trim().charAt(0).toUpperCase() || '?'}</span><span className={'status-dot ' + s.status} />
+              </button>
+            )
+          }
+          const convs = p.history[s.id] ?? []
+          const tabKeys = s.tabIds ?? []
+          const hasChildren = tabKeys.length > 0 || convs.length > 0
+          const isOpen = hasChildren && (p.expanded[s.id] ?? isActive)
+          const sessionTab = s.sendTab || s.tabIds?.[0]
+          return (
+            <div className="session-group" key={s.id}>
+              <div role="button" tabIndex={0} className={'side-row' + (isActive ? ' selected' : '')} style={cssVars({ '--row': color })}
+                onClick={() => p.selectSession(s.id)} onKeyDown={e => rowKey(e, () => p.selectSession(s.id))}>
+                <span className={'status-dot ' + s.status} />
+                <InlineName value={s.label} onSave={v => p.renameSession(s.id, v)} label="Rename session" />
+                {convs.length > 0 && <span className="row-count">{convs.length}</span>}
+                {hasChildren && <button type="button" className={'chev' + (isOpen ? ' open' : '')} aria-label={isOpen ? 'Collapse' : 'Expand'}
+                  onClick={e => { e.stopPropagation(); p.setExpanded(cur => ({ ...cur, [s.id]: !isOpen })) }}><ChevronRight size={14} /></button>}
+              </div>
+              {isOpen && (
+                <div className="session-children">
+                  {tabKeys.map(key => {
+                    const on = isActive && key === sessionTab
+                    const detected = tabs.isDetected(key)
+                    return (
+                      <div role="button" tabIndex={0} key={key} className={'side-sub' + (on ? ' selected' : '')} style={cssVars({ '--row': tabs.colorOf(key) })}
+                        title={detected ? 'Use this Claude tab' : 'Tab not detected right now'}
+                        onClick={() => { p.selectSession(s.id); tabs.assign(key, s.id) }}
+                        onKeyDown={e => rowKey(e, () => { p.selectSession(s.id); tabs.assign(key, s.id) })}>
+                        <i className={'tab-dot' + (detected ? '' : ' off')} />
+                        <InlineName value={tabs.nameOf(key)} onSave={v => tabs.rename(key, v)} label="Rename Claude tab" />
+                      </div>
+                    )
+                  })}
+                  {convs.slice(0, 6).map(c => (
+                    <button type="button" key={c.id} className="side-sub" title={c.title} onClick={() => p.openConversation(s.id, c)}>
+                      <MessageSquare size={12} /><span className="truncate">{c.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="sidebar-bottom">
+        <button className={view === 'settings' ? 'on' : ''} onClick={() => p.setView('settings')} title="Settings" aria-label="Settings"><Settings size={17} />{open && 'Settings'}</button>
+        <button onClick={p.onHelp} title="Help & shortcuts" aria-label="Help and shortcuts"><CircleHelp size={17} />{open && <>Help &amp; shortcuts <span className="shortcut">?</span></>}</button>
+      </div>
+    </aside>
+  )
+}
+
 /* ───────────────────────── chat ───────────────────────── */
 
 function ChatView(p: Ctx & {
   messages: Message[]; draft: string; setDraft: (s: string) => void; send: () => void; stop: () => void; isGenerating: boolean
   newConversation: () => void; history: Archived[]; restore: (h: Archived) => void; checking: boolean; checkConnection: () => void
-  focusClaudeTab: () => void; migrateToTab: (port: number, tab: Tab) => void; discovery: Discovery; setSessionTab: (kind: 'sendTab' | 'receiveTab', key: string) => void; enterToSend: boolean
+  focusClaudeTab: () => void; migrateToTab: (port: number, tab: Tab) => void; enterToSend: boolean
 }) {
-  const { active, messages, draft, setDraft, isGenerating } = p
+  const { active, messages, draft, setDraft, isGenerating, tabs } = p
   const [showHistory, setShowHistory] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const offline = active.status === 'offline'
   const firstUser = messages.find(m => m.role === 'user')
   const title = firstUser ? firstUser.content.slice(0, 60) : 'Untitled conversation'
+  const tabKey = tabs.activeKey
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [messages.length, isGenerating, active.id])
   useEffect(() => { const el = area.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 168) + 'px' }, [draft])
@@ -471,19 +664,32 @@ function ChatView(p: Ctx & {
       <section className={'conversation' + (messages.length === 0 ? ' is-empty' : '')}>
         <div className="conversation-head">
           <div className="head-text">
-            
             <h1 className="truncate" title={title}>{title}</h1>
-<select className="session-select" value={active.id} onChange={e => p.selectSession(e.target.value, false)} aria-label="Active session">
-               {p.sessions.map(s => <option value={s.id} key={s.id}>{s.label}{s.status === 'offline' ? ' (offline)' : ''}</option>)}
-             </select>
-             <div className="chat-tab-selectors"><label>Send<select value={active.sendTab || ''} onChange={e => p.setSessionTab('sendTab', e.target.value)}><option value="">Choose tab</option>{p.discovery.flatMap(item => item.tabs.map(tab => <option key={`${item.port}:${tab.id}`} value={`${item.port}:${tab.id}`}>{tab.title || 'Claude tab'} · {item.port}</option>))}</select></label><label>Receive<select value={active.receiveTab || active.sendTab || ''} onChange={e => p.setSessionTab('receiveTab', e.target.value)}><option value="">Choose tab</option>{p.discovery.flatMap(item => item.tabs.map(tab => <option key={`${item.port}:${tab.id}`} value={`${item.port}:${tab.id}`}>{tab.title || 'Claude tab'} · {item.port}</option>))}</select></label></div>
+            <div className="head-meta">
+              <div className="chip-select">
+                <span className={'status-dot ' + active.status} />
+                <select value={active.id} onChange={e => p.selectSession(e.target.value, false)} aria-label="Active session">
+                  {p.sessions.map(s => <option value={s.id} key={s.id}>{s.label}{s.status === 'offline' ? ' (offline)' : ''}</option>)}
+                </select>
+              </div>
+              <div className="chip-select" style={cssVars({ '--row': tabs.colorOf(tabKey, active.color) })}>
+                {tabKey
+                  ? <ColorDot color={tabs.colorOf(tabKey, active.color)} onChange={c => tabs.recolor(tabKey, c)} label="Change Claude tab colour" />
+                  : <i className="tab-dot off" />}
+                <select value={tabKey || ''} onChange={e => e.target.value && tabs.assign(e.target.value)} aria-label="Claude tab">
+                  {!tabKey && <option value="">Choose Claude tab</option>}
+                  {tabKey && !tabs.isDetected(tabKey) && <option value={tabKey}>{tabs.nameOf(tabKey)} (not detected)</option>}
+                  {tabs.list.map(t => <option key={t.key} value={t.key}>{tabs.nameOf(t.key)} · {t.port}</option>)}
+                </select>
+              </div>
+            </div>
           </div>
           <div className="head-actions pop-anchor">
             <button className="secondary-btn" onClick={p.newConversation} disabled={messages.length === 0}><Plus size={15} /> New conversation</button>
             <button className="secondary-btn" onClick={() => setShowHistory(v => !v)}><Clock3 size={15} /> History{p.history.length > 0 && <span className="count">{p.history.length}</span>}</button>
             {showHistory && <>
               <div className="popover-dismiss" onClick={() => setShowHistory(false)} />
-              <div className="popover right">
+              <div className="popover">
                 <div className="popover-title">Previous conversations</div>
                 {p.history.length === 0 && <div className="popover-empty">Nothing here yet. Start a new conversation and the current one is saved.</div>}
                 {p.history.map(h => <button className="popover-item" key={h.id} onClick={() => { p.restore(h); setShowHistory(false) }}><span className="truncate">{h.title}</span><small>{h.time}</small></button>)}
@@ -494,7 +700,7 @@ function ChatView(p: Ctx & {
 
         <div className="message-scroller" ref={scroller}>
           {messages.length === 0
-            ? <div className="empty-state"><div className="spark"><Spark size={34} /></div><h2>{greeting()}</h2><p>{offline ? `${active.label} is offline. Pick another session above.` : `Chatting through ${active.label}`}</p></div>
+            ? <div className="empty-state"><div className="spark"><Spark size={34} /></div><h2>{greeting()}</h2><p>{offline ? `${active.label} is offline. Pick another session above.` : `Chatting through ${tabKey ? tabs.nameOf(tabKey) : active.label}`}</p></div>
             : messages.map((m, i) => <MessageBubble key={i} message={m} />)}
           {isGenerating && <div className="message assistant"><div className="message-body"><div className="typing"><i /><i /><i /></div></div></div>}
         </div>
@@ -502,9 +708,9 @@ function ChatView(p: Ctx & {
         <div className="composer-wrap">
           <div className={'composer' + (offline ? ' disabled' : '')}>
             <textarea ref={area} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={onKey} disabled={offline}
-              placeholder={offline ? `${active.label} is offline` : `Message ${active.label}…`} rows={1} aria-label="Message" />
+              placeholder={offline ? `${active.label} is offline` : `Message ${tabKey ? tabs.nameOf(tabKey) : active.label}…`} rows={1} aria-label="Message" />
             <div className="composer-footer">
-              <div className="composer-tools"><span className="model-label">Claude via browser</span></div>
+              <span className="model-label">Claude via browser</span>
               <div className="composer-right">
                 {isGenerating
                   ? <button className="send-btn" onClick={p.stop} aria-label="Stop"><Square size={13} fill="currentColor" /></button>
@@ -517,24 +723,25 @@ function ChatView(p: Ctx & {
       </section>
 
       <aside className="context-panel">
-        <div className="context-title"><span>Active session</span></div>
         <div className="active-card">
-          <div>
-            <strong>{active.label}</strong>
-            <span className={`session-status ${active.status}`}><i className="green-dot" /> {statusLabel(active.status)} · {active.latency}</span>
-          </div>
+          <strong>{active.label}</strong>
+          <span className="sub"><span className={`session-status ${active.status}`}><i className="green-dot" /> {statusLabel(active.status)}{active.latency !== '—' ? ` · ${active.latency}` : ''}</span></span>
         </div>
         <div className="context-block">
           <div className="context-label">Details</div>
-          <Detail label="Browser" value={`${active.browser} · ${active.profile}`} />
-          <Detail label="Last active" value={active.active} />
-          <Detail label="Availability" value={active.availability} />
+          <Detail label="Claude tab">{tabKey ? <><i className="tab-dot" style={cssVars({ '--row': tabs.colorOf(tabKey, active.color) })} /><span className="truncate">{tabs.nameOf(tabKey)}</span></> : 'None'}</Detail>
+          <Detail label="Browser">{active.browser} · {active.profile}</Detail>
+          <Detail label="Last active">{active.active}</Detail>
+          <Detail label="Availability">{active.availability}</Detail>
         </div>
         <div className="context-block">
           <div className="context-label">Actions</div>
           <button className="context-action" onClick={p.focusClaudeTab}><ExternalLink size={15} /> Focus browser tab</button>
           <button className="context-action" onClick={p.checkConnection} disabled={p.checking}><RefreshCw size={15} className={p.checking ? 'spin' : ''} /> {p.checking ? 'Checking…' : 'Check connection'}</button>
-           {p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).length > 0 && <div className="migration-list"><div className="context-label">Move conversation to</div>{p.discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab }))).map(({ port, tab }) => <button className="migration-item" key={`${port}-${tab.id}`} onClick={() => p.migrateToTab(port, tab)} title={tab.title || tab.url || ''}><ArrowUp size={15} /><span className="migration-title">{tab.title || tab.url || 'Claude tab'}</span><span className="migration-port">Port {port}</span></button>)}</div>}
+          {tabs.list.length > 0 && <div className="migration-list"><div className="context-label">Move conversation to</div>
+            {tabs.list.map(({ key, port, tab }) => <button className="migration-item" key={key} onClick={() => p.migrateToTab(port, tab)} title={tab.title || tab.url || ''}>
+              <i className="tab-dot" style={cssVars({ '--row': tabs.colorOf(key) })} /><span className="migration-title">{tabs.nameOf(key)}</span><span className="migration-port">Port {port}</span></button>)}
+          </div>}
         </div>
         <p className="privacy-card">ClaudePool stores labels and conversation metadata locally. Browser authentication stays in your profile.</p>
       </aside>
@@ -544,16 +751,16 @@ function ChatView(p: Ctx & {
 
 /* ───────────────────────── sessions ───────────────────────── */
 
-function SessionsView({ tabNames = {}, ...p }: Ctx & { tabNames?: Record<string, string>; onRegister: () => void; onScan: () => void; scanning: boolean; discovery: Discovery; focusTab: (port: number, t: Tab) => void; onRemove: (id: string) => void; lastSync: number; tabColors?: Record<string, string> }) {
-  const { sessions, active } = p
+function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; scanning: boolean; focusTab: (port: number, t: Tab) => void; onRemove: (id: string) => void; lastSync: number; usageMap: Record<string, string> }) {
+  const { sessions, active, tabs } = p
   const connected = sessions.filter(s => s.status === 'connected').length
   const ready = sessions.filter(s => s.status !== 'offline').length
   const mins = Math.max(0, Math.round((Date.now() - p.lastSync) / 60000))
-  const tabCount = p.discovery.reduce((c, i) => c + i.tabs.length, 0)
+  const ports = Array.from(new Set(tabs.list.map(t => t.port)))
   return (
     <div className="page">
       <div className="page-heading">
-        <div><h1>Sessions</h1><p>Registered browser profiles and their current availability.</p><div className="sync-status"><span className="live-dot"/> Auto-scanning every 5 seconds · {mins === 0 ? 'Synced just now' : `Synced ${mins}m ago`}</div></div>
+        <div><h1>Sessions</h1><p>Registered browser profiles and their current availability.</p><div className="sync-status"><span className="live-dot" /> Auto-scanning every 5 seconds · {mins === 0 ? 'Synced just now' : `Synced ${mins}m ago`}</div></div>
         <div className="page-actions">
           <button className="secondary-btn" onClick={p.onScan} disabled={p.scanning}><Plus size={15} className={p.scanning ? 'spin' : ''} /> {p.scanning ? 'Opening…' : 'Add Claude tab'}</button>
           <button className="primary-btn" onClick={p.onRegister}><Plus size={16} /> Register session</button>
@@ -567,34 +774,51 @@ function SessionsView({ tabNames = {}, ...p }: Ctx & { tabNames?: Record<string,
       </div>
       <div className="session-table">
         <div className="table-head"><span>Account</span><span>Browser profile</span><span>Status</span><span>Last active</span><span>Availability</span><span></span></div>
-        {sessions.map(s => (
-          <div className={'table-row ' + (active.id === s.id ? 'row-active' : '')} key={s.id} onClick={() => p.selectSession(s.id, false)}>
-            <div className="account-cell"><div><strong>{s.label}</strong><span>{active.id === s.id ? 'Selected session' : 'Claude browser session'}</span></div></div>
-            <div><strong>{s.browser}</strong><span>{s.profile} profile</span></div>
-            <div><span className={'status-badge ' + s.status}><i /> {statusLabel(s.status)}</span></div>
-            <div className="muted-cell">{s.active}</div>
-            <div className="muted-cell">{s.availability}</div>
-            <div className="row-actions">
-              <button className="row-action" title="Open conversation" aria-label="Open conversation" onClick={e => { e.stopPropagation(); p.selectSession(s.id) }}><ExternalLink size={15} /></button>
-              <button className="row-action danger" title="Remove session" aria-label="Remove session" onClick={e => { e.stopPropagation(); p.onRemove(s.id) }}><Trash2 size={15} /></button>
+        {sessions.map(s => {
+          const key = s.sendTab || s.tabIds?.[0]
+          return (
+            <div className={'table-row ' + (active.id === s.id ? 'row-active' : '')} style={cssVars({ '--row': tabs.sessionColor(s) })} key={s.id} onClick={() => p.selectSession(s.id, false)}>
+              <div className="account-cell"><strong className="truncate">{s.label}</strong><span className="sub">{key ? <><i className="tab-dot" /> <span className="truncate">{tabs.nameOf(key)}</span></> : 'No Claude tab linked'}</span></div>
+              <div><strong>{s.browser}</strong><span>{s.profile} profile</span></div>
+              <div><span className={'status-badge ' + s.status}><i /> {statusLabel(s.status)}</span></div>
+              <div className="muted-cell">{s.active}</div>
+              <div className="muted-cell">{s.availability}</div>
+              <div className="row-actions">
+                <button className="row-action" title="Open conversation" aria-label="Open conversation" onClick={e => { e.stopPropagation(); p.selectSession(s.id) }}><ExternalLink size={15} /></button>
+                <button className="row-action danger" title="Remove session" aria-label="Remove session" onClick={e => { e.stopPropagation(); p.onRemove(s.id) }}><Trash2 size={15} /></button>
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
-      {tabCount > 0 && (
-        <div className="integration-note"><div>
-          <strong>{tabCount} Claude tab{tabCount === 1 ? '' : 's'} detected</strong>
-          <p>Authorized localhost debugging endpoints responded on {p.discovery.map(i => i.port).join(', ')}.</p>
-          {p.discovery.flatMap(i => i.tabs.map(t => ({ port: i.port, ...t }))).map(t => {
-            const usage = (p as any).usageMap?.[`${t.port}:${t.id}`]
-            const tabKey = `${t.port}:${t.id}`
-            const tabColor = p.tabColors?.[tabKey] || '#d97757'
-            const tabName = tabNames[tabKey] || t.title || `Claude tab · Port ${t.port}`
-            return <div className="detected-tab" key={`${t.port}-${t.id}`} style={{borderLeftColor: tabColor, backgroundColor: `${tabColor}18`}}><button className="detected-tab-main" onClick={() => p.focusTab(t.port, t)} title={t.title || t.url || 'Claude tab'}><ExternalLink size={13} /><span className="detected-tab-name">{tabName}</span></button><input type="color" className="tab-color-picker" aria-label={`Color tab on port ${t.port}`} defaultValue="#d97757" /><button className="tab-rename" title="Rename Claude tab" onClick={() => { const next = window.prompt('Rename Claude tab', tabName); if (next?.trim()) window.dispatchEvent(new CustomEvent('claudepool:rename-tab', { detail: { key: tabKey, name: next.trim() } })) }}>✎</button><span>Port {t.port}</span></div>
-          })}
-        </div></div>
+
+      {tabs.list.length > 0 && (
+        <div className="integration-note">
+          <div className="section-title">{tabs.list.length} Claude tab{tabs.list.length === 1 ? '' : 's'} detected</div>
+          <p className="section-copy">Authorized localhost debugging endpoints responded on {ports.join(', ')}. Rename or recolour a tab — the app highlight follows the active one.</p>
+          <div className="tab-list">
+            {tabs.list.map(({ key, port, tab }) => {
+              const on = key === tabs.activeKey
+              const color = tabs.colorOf(key)
+              const usage = p.usageMap[key]
+              return (
+                <div className={'tab-row' + (on ? ' on' : '')} style={cssVars({ '--row': color })} key={key}>
+                  <ColorDot color={color} onChange={c => tabs.recolor(key, c)} label={`Colour for ${tabs.nameOf(key)}`} />
+                  <div className="tab-main">
+                    <InlineName value={tabs.nameOf(key)} onSave={v => tabs.rename(key, v)} label="Rename Claude tab" />
+                    <span className="tab-sub truncate">{tabs.isRenamed(key) ? `${tabs.rawTitle(key)} · ` : ''}Port {port}{usage ? ` · ${usage}` : ''}</span>
+                  </div>
+                  {on
+                    ? <span className="pill on"><Check size={12} /> Active</span>
+                    : <button className="secondary-btn compact" onClick={() => tabs.assign(key)} title={`Use for ${active.label}`}>Use</button>}
+                  <button className="row-action" title="Focus in browser" aria-label="Focus in browser" onClick={() => p.focusTab(port, tab)}><ExternalLink size={15} /></button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       )}
-      <div className="integration-note"><div><strong>Supported integration only</strong><p>ClaudePool does not access passwords, combine quotas, or automate consumer requests. The browser bridge only reports tabs you explicitly register and focus actions you approve.</p></div></div>
+      <div className="integration-note"><strong>Supported integration only</strong><p>ClaudePool does not access passwords, combine quotas, or automate consumer requests. The browser bridge only reports tabs you explicitly register and focus actions you approve.</p></div>
     </div>
   )
 }
@@ -602,7 +826,7 @@ function SessionsView({ tabNames = {}, ...p }: Ctx & { tabNames?: Record<string,
 /* ───────────────────────── routing ───────────────────────── */
 
 function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
-  const { sessions, active } = p
+  const { sessions, active, tabs } = p
   const counts = sessions.map(s => (p.messages[s.id] ?? []).filter(m => m.role === 'user').length)
   const total = counts.reduce((a, b) => a + b, 0)
   const max = Math.max(1, ...counts)
@@ -613,16 +837,19 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
       <div className="routing-grid">
         <div className="route-card wide">
           <div className="card-head"><div><h3>Manual selection</h3><p>Requests are only sent to the session you select.</p></div><span className="policy-badge"><Check size={13} /> Manual mode</span></div>
-          {sessions.map((s) => (
-            <div className="priority-row" key={s.id}>
-                            
-              <div className="priority-name"><strong>{s.label}</strong><span>{s.browser} · {s.profile}</span></div>
-              <span className={'status-badge ' + s.status}><i /> {s.status === 'connected' ? 'Ready' : s.status === 'idle' ? 'Idle' : 'Offline'}</span>
-              <button className={'secondary-btn compact' + (active.id === s.id ? ' is-active' : '')} disabled={s.status === 'offline' || active.id === s.id} onClick={() => p.selectSession(s.id)}>
-                {active.id === s.id ? 'In use' : 'Use session'}
-              </button>
-            </div>
-          ))}
+          {sessions.map(s => {
+            const key = s.sendTab || s.tabIds?.[0]
+            const isActive = active.id === s.id
+            return (
+              <div className="priority-row" key={s.id} style={cssVars({ '--row': tabs.sessionColor(s) })}>
+                <div className="priority-name"><strong>{s.label}</strong><span>{s.browser} · {s.profile}{key ? ` · ${tabs.nameOf(key)}` : ''}</span></div>
+                <span className={'status-badge ' + s.status}><i /> {s.status === 'connected' ? 'Ready' : s.status === 'idle' ? 'Idle' : 'Offline'}</span>
+                {isActive
+                  ? <span className="pill on"><Check size={12} /> In use</span>
+                  : <button className="secondary-btn compact" disabled={s.status === 'offline'} onClick={() => p.selectSession(s.id)}>Use session</button>}
+              </div>
+            )
+          })}
         </div>
         <div className="route-card">
           <div className="card-head"><div><h3>Provider status</h3><p>Local bridge health</p></div><span className="live-dot large" /></div>
@@ -633,9 +860,39 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
         <div className="route-card">
           <div className="card-head"><div><h3>Request history</h3><p>Messages sent per session</p></div></div>
           <div className="history-stat"><strong>{total}</strong><span>request{total === 1 ? '' : 's'} in current conversations</span></div>
-          <div className="history-bars">{counts.map((c, i) => <i key={sessions[i].id} title={`${sessions[i].label}: ${c}`} style={{ height: `${Math.max(8, (c / max) * 100)}%` }} />)}</div>
+          <div className="bar-list">
+            {sessions.map((s, i) => (
+              <div className="bar-row" key={s.id}>
+                <span className="truncate">{s.label}</span>
+                <div className="meter"><span style={{ width: `${(counts[i] / max) * 100}%`, background: tabs.sessionColor(s) }} /></div>
+                <b>{counts[i]}</b>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/* ───────────────────────── usage ───────────────────────── */
+
+function UsageView({ tabs, usageMap, focusTab }: { tabs: TabApi; usageMap: Record<string, string>; focusTab: (port: number, tab: Tab) => void }) {
+  return (
+    <div className="page">
+      <div className="page-heading"><div><h1>Usage</h1><p>Usage, remaining messages, and reset information reported by each detected Claude tab.</p></div></div>
+      {tabs.list.length === 0
+        ? <div className="empty-state boxed"><h2>No Claude tabs detected</h2><p>Click Add Claude tab from Sessions to connect an account.</p></div>
+        : <div className="usage-grid">{tabs.list.map(({ key, port, tab }) => (
+          <div className={'usage-card' + (key === tabs.activeKey ? ' on' : '')} style={cssVars({ '--row': tabs.colorOf(key) })} key={key}>
+            <div className="usage-card-head">
+              <div><strong><i className="tab-dot" /> <span className="truncate">{tabs.nameOf(key)}</span></strong><span className="sub">Port {port}{key === tabs.activeKey ? ' · Active' : ''}</span></div>
+              <button className="secondary-btn compact" onClick={() => focusTab(port, tab)}>Focus</button>
+            </div>
+            <div className={'usage-value' + (usageMap[key] ? '' : ' none')}>{usageMap[key] || 'Usage unavailable'}</div>
+            <div className="usage-meta">Updates automatically every 15 seconds. Cooldown/reset details appear when the tab exposes them.</div>
+          </div>
+        ))}</div>}
     </div>
   )
 }
@@ -645,7 +902,6 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return <button role="switch" aria-checked={on} aria-label={label} className={'toggle' + (on ? ' on' : '')} onClick={() => onChange(!on)}><i /></button>
 }
-function UsageView({discovery,usageMap,focusTab}:{discovery:Discovery;usageMap:Record<string,string>;focusTab:(port:number,tab:Tab)=>void}){const tabs=discovery.flatMap(item=>item.tabs.map(tab=>({port:item.port,tab})));return <div className="page"><div className="page-heading"><div><h1>Usage</h1><p>Usage, remaining messages, and reset information reported by each detected Claude tab.</p></div></div><div className="usage-grid">{tabs.length===0?<div className="empty-state"><h2>No Claude tabs detected</h2><p>Click Add Claude tab from Sessions to connect an account.</p></div>:tabs.map(item=>{const key=`${item.port}:${item.tab.id}`;return <div className="usage-card" key={key}><div className="usage-card-head"><div><strong>{item.tab.title||'Claude tab'}</strong><span>Port {item.port}</span></div><button className="secondary-btn" onClick={()=>focusTab(item.port,item.tab)}>Focus</button></div><div className="usage-value">{usageMap[key]||'Usage unavailable'}</div><div className="usage-meta">Updates automatically every 15 seconds. Cooldown/reset details appear when the tab exposes them.</div></div>})}</div></div>}
 
 function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: React.Dispatch<React.SetStateAction<Prefs>>; onReset: () => void }) {
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs(p => ({ ...p, [k]: v }))
@@ -671,10 +927,9 @@ function SettingsView({ prefs, setPrefs, onReset }: { prefs: Prefs; setPrefs: Re
 
 /* ───────────────────────── overlays ───────────────────────── */
 
-function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { discovery: Discovery; usageMap: Record<string, string>; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[], tabLabels: Record<string, string>) => void; onFocus: (port: number, tab: Tab) => void }) {
+function RegisterModal({ tabs, usageMap, onClose, onSubmit }: { tabs: TabApi; usageMap: Record<string, string>; onClose: () => void; onSubmit: (label: string, browser: string, profile: string, tabIds: string[], tabLabels: Record<string, string>) => void }) {
   const [label, setLabel] = useState(''); const [browser, setBrowser] = useState('Chrome'); const [profile, setProfile] = useState('')
-  const tabs = discovery.flatMap(item => item.tabs.map(tab => ({ port: item.port, tab })))
-  const [selectedTabs, setSelectedTabs] = useState<string[]>(tabs[0] ? [`${tabs[0].port}:${tabs[0].tab.id}`] : [])
+  const [selectedTabs, setSelectedTabs] = useState<string[]>(tabs.list[0] ? [tabs.list[0].key] : [])
   const [tabLabels, setTabLabels] = useState<Record<string, string>>({})
   const toggleTab = (key: string) => setSelectedTabs(cur => cur.includes(key) ? cur.filter(x => x !== key) : [...cur, key])
   const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(label || 'Claude session', browser, profile || 'Default', selectedTabs, tabLabels) }
@@ -683,15 +938,20 @@ function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { di
       <form className="modal" onSubmit={submit} role="dialog" aria-modal="true" aria-label="Register session">
         <div className="modal-head"><div><h2>Register session</h2></div><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
         <p className="modal-copy">Choose an already-open Claude tab or register a browser profile. ClaudePool only stores your label; sign-ins stay in the browser.</p>
-        {tabs.length > 0 && <label>Detected Claude tabs (select multiple)<div className="checkbox-list">{tabs.map(item => {
-          const key = `${item.port}:${item.tab.id}`
-          const checked = selectedTabs.includes(key)
-          const usage = usageMap[key]
-          return <label key={key} className="checkbox-item"><input type="checkbox" checked={checked} onChange={() => toggleTab(key)} /><span className="tab-label-fields"><input value={tabLabels[key] ?? item.tab.title ?? ''} onChange={e => setTabLabels(current => ({ ...current, [key]: e.target.value }))} placeholder="Name this tab" /><small>Port {item.port}{usage ? ` · ${usage}` : ''}</small></span></label>
-        })}</div></label>}
-        <label>Label<input autoFocus value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Work · Claude Pro" /></label>
-        <label>Browser<select value={browser} onChange={e => setBrowser(e.target.value)}>{BROWSERS.map(b => <option key={b}>{b}</option>)}</select></label>
-        <label>Profile name<input value={profile} onChange={e => setProfile(e.target.value)} placeholder="Default" /></label>
+        {tabs.list.length > 0 && <div className="field">Detected Claude tabs (select multiple)
+          <div className="checkbox-list">{tabs.list.map(({ key, port }) => (
+            <div key={key} className="checkbox-item">
+              <input type="checkbox" checked={selectedTabs.includes(key)} onChange={() => toggleTab(key)} aria-label={`Include ${tabs.nameOf(key)}`} />
+              <span className="tab-label-fields">
+                <input type="text" value={tabLabels[key] ?? tabs.nameOf(key)} onChange={e => setTabLabels(cur => ({ ...cur, [key]: e.target.value }))} placeholder="Name this tab" aria-label="Tab name" />
+                <small>Port {port}{usageMap[key] ? ` · ${usageMap[key]}` : ''}</small>
+              </span>
+            </div>))}
+          </div>
+        </div>}
+        <label className="field">Label<input autoFocus value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Work · Claude Pro" /></label>
+        <label className="field">Browser<select value={browser} onChange={e => setBrowser(e.target.value)}>{BROWSERS.map(b => <option key={b}>{b}</option>)}</select></label>
+        <label className="field">Profile name<input value={profile} onChange={e => setProfile(e.target.value)} placeholder="Default" /></label>
         <div className="modal-actions"><button type="button" className="secondary-btn" onClick={onClose}>Cancel</button><button type="submit" className="primary-btn"><Plus size={15} /> Register</button></div>
       </form>
     </div>
@@ -699,7 +959,7 @@ function RegisterModal({ discovery, usageMap, onClose, onSubmit, onFocus }: { di
 }
 
 function HelpModal({ onClose }: { onClose: () => void }) {
-  const rows: [string, string][] = [['Ctrl / ⌘ + K', 'Open command palette'], ['Enter', 'Send message (configurable)'], ['Shift + Enter', 'New line'], ['Esc', 'Close dialogs'], ['?', 'Show this help']]
+  const rows: [string, string][] = [['Ctrl / ⌘ + K', 'Open command palette'], ['Enter', 'Send message (configurable)'], ['Shift + Enter', 'New line'], ['Double-click a name', 'Rename a session or Claude tab'], ['Esc', 'Close dialogs'], ['?', 'Show this help']]
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Help">
@@ -722,7 +982,7 @@ function PaletteModal({ onClose, items }: { onClose: () => void; items: { id: st
   return (
     <div className="modal-backdrop top" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette">
-        <div className="palette-input"><Command size={16} /><input autoFocus value={q} onChange={e => { setQ(e.target.value); setIdx(0) }} onKeyDown={onKey} placeholder="Search sessions, views and actions…" /><kbd>Esc</kbd></div>
+        <div className="palette-input"><Command size={16} /><input autoFocus value={q} onChange={e => { setQ(e.target.value); setIdx(0) }} onKeyDown={onKey} placeholder="Search sessions, tabs, views and actions…" /><kbd>Esc</kbd></div>
         <div className="palette-list">
           {list.length === 0 && <div className="popover-empty">No matches</div>}
           {list.map((i, n) => <button key={i.id} className={'palette-item' + (n === idx ? ' sel' : '')} onMouseEnter={() => setIdx(n)} onClick={() => run(i)}><span className="truncate">{i.label}</span><small>{i.hint}</small>{n === idx && <CornerDownLeft size={13} />}</button>)}
