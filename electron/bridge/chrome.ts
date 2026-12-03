@@ -182,10 +182,12 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     console.log('[openLogin] launching browser on port', port, 'profile', profileId)
     const child = spawn(browserPath, args, { detached: true, stdio: 'ignore', windowsHide: false, shell: false })
     let spawnError: Error | null = null
+    let spawned = false
+    child.once('spawn', () => { spawned = true; console.log('[openLogin] Chrome process spawned', child.pid) })
     child.once('error', error => { spawnError = error; console.error('[openLogin] spawn error', error) })
     child.unref()
-    await new Promise(resolve => setTimeout(resolve, 250))
-    if (spawnError) return false
+    await new Promise(resolve => setTimeout(resolve, 500))
+    if (spawnError || !spawned) return false
 
     // Poll for a claude.ai tab every 500 ms for up to 12 s
     const start = Date.now()
