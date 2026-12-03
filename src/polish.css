@@ -474,3 +474,4 @@ input[type='checkbox'] { accent-color: var(--tab); margin: 0; }
   .setting-row .path { display: none; }
   .tab-row { flex-wrap: wrap; }
 }
+.conversation-entry{display:flex;align-items:center;gap:4px}.conversation-open{display:flex;align-items:center;gap:7px;flex:1;min-width:0;padding:0;background:transparent;border:0;color:inherit;text-align:left}.conversation-remove{display:grid;place-items:center;width:22px;height:22px;padding:0;background:transparent;border:0;color:var(--dim);opacity:0;border-radius:4px}.conversation-entry:hover .conversation-remove,.conversation-entry.selected .conversation-remove{opacity:1}.conversation-remove:hover{color:#ef8c70;background:var(--hover)}

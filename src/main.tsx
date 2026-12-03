@@ -340,6 +340,12 @@ function App() {
     logEvent(`Registered session “${name}” with ${tabIds.length} tab(s)`); toast(`Registered ${name}`)
   }
 
+  const removeConversation = (sessionId: string, conversationId: string) => {
+    setHistory(current => ({ ...current, [sessionId]: (current[sessionId] ?? []).filter(item => item.id !== conversationId) }))
+    setActiveConversationIds(current => current[sessionId] === conversationId ? { ...current, [sessionId]: null } : current)
+    toast('Conversation removed')
+  }
+
   const removeSession = (id: string) => {
     const s = sessions.find(x => x.id === id)
     if (!s) return
@@ -460,7 +466,7 @@ const tabKey = active.sendTab || active.tabIds?.[0]
       <Sidebar
         open={sidebar} setOpen={setSidebar} view={view} setView={setView} sessions={sessions} active={active} tabs={tabs}
         history={history} expanded={expandedSessions} activeConversationIds={activeConversationIds} setExpanded={setExpandedSessions} selectSession={selectSession}
-        openConversation={openConversation} renameSession={renameSession} onRegister={() => setModal('register')} onHelp={() => setModal('help')} />
+        openConversation={openConversation} removeConversation={removeConversation} renameSession={renameSession} onRegister={() => setModal('register')} onHelp={() => setModal('help')} />
 
       <main className="main">
         <header className="topbar">
@@ -596,7 +602,7 @@ function MessageBubble({ message }: { message: Message }) {
 function Sidebar(p: {
   open: boolean; setOpen: (v: boolean) => void; view: View; setView: (v: View) => void; sessions: Session[]; active: Session; tabs: TabApi
   history: Record<string, Archived[]>; expanded: Record<string, boolean>; activeConversationIds: Record<string, string | null>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
-  selectSession: (id: string, goChat?: boolean) => void; openConversation: (sessionId: string, c: Archived) => void
+  selectSession: (id: string, goChat?: boolean) => void; openConversation: (sessionId: string, c: Archived) => void; removeConversation: (sessionId: string, conversationId: string) => void
   renameSession: (id: string, label: string) => void; onRegister: () => void; onHelp: () => void
 }) {
   const { open, view, tabs, active, activeConversationIds } = p
@@ -662,9 +668,9 @@ function Sidebar(p: {
                      )
                    })}
 {convs.slice(0, 6).map(c => (
-                     <button type="button" key={c.id} className={'side-sub' + (activeConversationIds[s.id] === c.id ? ' selected' : '')} title={c.title} onClick={() => p.openConversation(s.id, c)}>
-                      <MessageSquare size={12} /><span className="truncate">{c.title}</span>
-                    </button>
+<div className={'side-sub conversation-entry' + (activeConversationIds[s.id] === c.id ? ' selected' : '')} key={c.id} title={c.title}>
+                       <button type="button" className="conversation-open" onClick={() => p.openConversation(s.id, c)}><MessageSquare size={12} /><span className="truncate">{c.title}</span></button><button type="button" className="conversation-remove" title="Remove conversation" aria-label={`Remove ${c.title}`} onClick={e => { e.stopPropagation(); p.removeConversation(s.id, c.id) }}><Trash2 size={12} /></button>
+                     </div>
                   ))}
                 </div>
               )}
