@@ -114,6 +114,7 @@ function App() {
   const [tabColors, setTabColors] = useState<Record<string, string>>({})
   const [tabNames, setTabNames] = useState<Record<string, string>>({})
   const [expandedSessions, setExpandedSessions] = useState<Record<string, boolean>>({})
+  const [activeConversationIds, setActiveConversationIds] = useState<Record<string, string | null>>({})
   const [scanning, setScanning] = useState(false)
   const [checking, setChecking] = useState(false)
   const [lastSync, setLastSync] = useState(Date.now())
@@ -218,6 +219,7 @@ function App() {
       setTabColors({ ...legacyColors, ...(state?.tabColors ?? {}) })
       setTabNames({ ...legacyNames, ...(state?.tabNames ?? {}) })
       if (state?.expandedSessions) setExpandedSessions(state.expandedSessions)
+      if (state?.activeConversationIds) setActiveConversationIds(state.activeConversationIds)
       if (state?.activeId) setActiveId(state.activeId)
       if (state?.history) setHistory(state.history)
       if (state?.prefs) setPrefs({ ...defaultPrefs, ...state.prefs })
@@ -232,10 +234,10 @@ function App() {
   }, [])
   useEffect(() => {
     if (!loaded) return
-    const state = { activeId, messages, sessions, history, prefs, tabColors, tabNames, expandedSessions }
+    const state = { activeId, messages, sessions, history, prefs, tabColors, tabNames, expandedSessions, activeConversationIds }
     if (window.claudePool) void window.claudePool.saveState(state)
     else try { localStorage.setItem(STORE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
-  }, [loaded, activeId, messages, sessions, history, prefs, tabColors, tabNames, expandedSessions])
+  }, [loaded, activeId, messages, sessions, history, prefs, tabColors, tabNames, expandedSessions, activeConversationIds])
 
   useEffect(() => { document.documentElement.dataset.theme = prefs.theme }, [prefs.theme])
   useEffect(() => {
@@ -356,6 +358,7 @@ function App() {
       setHistory(h => ({ ...h, [active.id]: [entry, ...(h[active.id] ?? [])].slice(0, 25) }))
     }
     setMessages(m => ({ ...m, [active.id]: [] }))
+    setActiveConversationIds(current => ({ ...current, [active.id]: null }))
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null }
     setGenerating(false)
   }
@@ -364,6 +367,7 @@ function App() {
     const sessionId = active.id
     setActiveId(sessionId)
     setMessages(current => ({ ...current, [sessionId]: [...h.messages] }))
+    setActiveConversationIds(current => ({ ...current, [sessionId]: h.id }))
     setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
     setExpandedSessions(current => ({ ...current, [sessionId]: true }))
     setView('chat')
@@ -371,6 +375,7 @@ function App() {
   const openConversation = (sessionId: string, conversation: Archived) => {
     setActiveId(sessionId)
     setMessages(current => ({ ...current, [sessionId]: [...conversation.messages] }))
+    setActiveConversationIds(current => ({ ...current, [sessionId]: conversation.id }))
     setHistory(current => ({ ...current, [sessionId]: current[sessionId] ?? [] }))
     setExpandedSessions(current => ({ ...current, [sessionId]: true }))
     setView('chat')
@@ -425,7 +430,7 @@ function App() {
     <div className="app-shell" style={cssVars({ '--tab': accent, '--tab-ink': inkFor(accent) })}>
       <Sidebar
         open={sidebar} setOpen={setSidebar} view={view} setView={setView} sessions={sessions} active={active} tabs={tabs}
-        history={history} expanded={expandedSessions} setExpanded={setExpandedSessions} selectSession={selectSession}
+        history={history} expanded={expandedSessions} activeConversationIds={activeConversationIds} setExpanded={setExpandedSessions} selectSession={selectSession}
         openConversation={openConversation} renameSession={renameSession} onRegister={() => setModal('register')} onHelp={() => setModal('help')} />
 
       <main className="main">
@@ -561,11 +566,11 @@ function MessageBubble({ message }: { message: Message }) {
 
 function Sidebar(p: {
   open: boolean; setOpen: (v: boolean) => void; view: View; setView: (v: View) => void; sessions: Session[]; active: Session; tabs: TabApi
-  history: Record<string, Archived[]>; expanded: Record<string, boolean>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  history: Record<string, Archived[]>; expanded: Record<string, boolean>; activeConversationIds: Record<string, string | null>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   selectSession: (id: string, goChat?: boolean) => void; openConversation: (sessionId: string, c: Archived) => void
   renameSession: (id: string, label: string) => void; onRegister: () => void; onHelp: () => void
 }) {
-  const { open, view, tabs, active } = p
+  const { open, view, tabs, active, activeConversationIds } = p
   const rowKey = (e: React.KeyboardEvent, fn: () => void) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } }
   return (
     <aside className={'sidebar' + (open ? '' : ' collapsed')}>
@@ -626,8 +631,8 @@ function Sidebar(p: {
                       </div>
                     )
                   })}
-                  {convs.slice(0, 6).map(c => (
-                    <button type="button" key={c.id} className="side-sub" title={c.title} onClick={() => p.openConversation(s.id, c)}>
+{convs.slice(0, 6).map(c => (
+                     <button type="button" key={c.id} className={'side-sub' + (activeConversationIds[s.id] === c.id ? ' selected' : '')} title={c.title} onClick={() => p.openConversation(s.id, c)}>
                       <MessageSquare size={12} /><span className="truncate">{c.title}</span>
                     </button>
                   ))}
