@@ -21,7 +21,8 @@ type Session = {
   /** legacy fields from older saves; migrated into the global tabNames / tabColors maps on load */
   tabLabels?: Record<string, string>; tabColors?: Record<string, string>
 }
-type Message = { role: 'user' | 'assistant'; content: string; time: string }
+type Attachment = { id: string; name: string; type: string; size: number; url: string }
+type Message = { role: 'user' | 'assistant'; content: string; time: string; attachments?: Attachment[] }
 type Archived = { id: string; title: string; time: string; messages: Message[]; tabKey?: string }
 type Prefs = { startup: boolean; tray: boolean; enterToSend: boolean; theme: 'dark' | 'light' }
 type AppEvent = { id: string; text: string; time: string }
@@ -119,6 +120,7 @@ function App() {
   const [checking, setChecking] = useState(false)
   const [lastSync, setLastSync] = useState(Date.now())
   const [draft, setDraft] = useState('')
+  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([])
   const [isGenerating, setGenerating] = useState(false)
   const [sidebar, setSidebar] = useState(true)
   const [loaded, setLoaded] = useState(false)
@@ -428,8 +430,10 @@ function App() {
     if (active.status === 'offline') return toast(`${active.label} is offline — messages can’t be sent`)
     const id = active.id
     setDraft('')
+    const attachments = pendingAttachments
+    setPendingAttachments([])
     const targetKey = activeTabKey ? `${id}::${activeTabKey}` : id
-    setMessages(m => ({ ...m, [targetKey]: [...(m[targetKey] ?? []), { role: 'user', content: text, time: nowTime() }] }))
+    setMessages(m => ({ ...m, [targetKey]: [...(m[targetKey] ?? []), { role: 'user', content: text, time: nowTime(), attachments }] }))
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
     const reply = (content: string) => setMessages(m => ({ ...m, [targetKey]: [...(m[targetKey] ?? []), { role: 'assistant', time: nowTime(), content }] }))
@@ -513,7 +517,7 @@ const tabKey = active.sendTab || active.tabIds?.[0]
           </div>
         </header>
 
-        {view === 'chat' && <ChatView {...ctx} messages={activeMessages} draft={draft} setDraft={setDraft} send={send} stop={stop}
+        {view === 'chat' && <ChatView {...ctx} messages={activeMessages} draft={draft} setDraft={setDraft} pendingAttachments={pendingAttachments} setPendingAttachments={setPendingAttachments} send={send} stop={stop}
           isGenerating={isGenerating} newConversation={newConversation} history={history[active.id] ?? []} restore={restoreConversation}
           checking={checking} checkConnection={() => void checkConnection()} focusClaudeTab={focusClaudeTab} migrateToTab={migrateToTab} enterToSend={prefs.enterToSend} />}
         {view === 'sessions' && <SessionsView {...ctx} onRegister={() => setModal('register')} onScan={() => void scanBridge()} scanning={scanning}
@@ -610,7 +614,7 @@ function MessageBubble({ message }: { message: Message }) {
           <span>{message.time}</span>
           <button className="copy-btn" onClick={copy} aria-label="Copy message">{copied ? <Check size={13} /> : <Copy size={13} />}</button>
         </div>
-        <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{message.content}</ReactMarkdown></div>
+        <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{message.content}</ReactMarkdown>{message.attachments?.length ? <div className="attachment-list">{message.attachments.map(file => <a className="attachment-card" key={file.id} href={file.url} download={file.name} target="_blank" rel="noreferrer"><span className="attachment-preview">{file.type.startsWith('image/') ? <img src={file.url} alt={file.name} /> : file.type === 'application/pdf' ? 'PDF' : 'FILE'}</span><span><strong>{file.name}</strong><small>{file.type || 'File'} · {Math.ceil(file.size / 1024)} KB</small></span></a>)}</div> : null}</div>
       </div>
     </div>
   )
@@ -709,7 +713,7 @@ function Sidebar(p: {
 /* ───────────────────────── chat ───────────────────────── */
 
 function ChatView(p: Ctx & {
-  messages: Message[]; draft: string; setDraft: (s: string) => void; send: () => void; stop: () => void; isGenerating: boolean
+  messages: Message[]; draft: string; setDraft: (s: string) => void; pendingAttachments: Attachment[]; setPendingAttachments: (files: Attachment[]) => void; send: () => void; stop: () => void; isGenerating: boolean
   newConversation: () => void; history: Archived[]; restore: (h: Archived) => void; checking: boolean; checkConnection: () => void
   focusClaudeTab: () => void; migrateToTab: (port: number, tab: Tab) => void; enterToSend: boolean
 }) {
@@ -780,7 +784,7 @@ function ChatView(p: Ctx & {
 
         <div className="composer-wrap">
           <div className={'composer' + (offline ? ' disabled' : '')}>
-            <textarea ref={area} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={onKey} disabled={offline}
+            <input type="file" multiple hidden id="chat-attachments" onChange={e => { const files = Array.from(e.target.files || []).map(file => ({ id: uid('file'), name: file.name, type: file.type, size: file.size, url: URL.createObjectURL(file) })); p.setPendingAttachments([...p.pendingAttachments, ...files]) }} /><label className="attach-button" htmlFor="chat-attachments">Attach</label>{p.pendingAttachments.length > 0 && <div className="pending-attachments">{p.pendingAttachments.map(file => <span key={file.id}>{file.name}</span>)}</div>}<textarea ref={area} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={onKey} disabled={offline}
               placeholder={offline ? `${active.label} is offline` : `Message ${tabKey ? tabs.nameOf(tabKey) : active.label}…`} rows={1} aria-label="Message" />
             <div className="composer-footer">
               <span className="model-label">Claude via browser</span>
