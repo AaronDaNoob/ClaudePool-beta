@@ -128,9 +128,10 @@ function App() {
 
   const allTabs = useMemo<TabInfo[]>(() => discovery.flatMap(i => i.tabs.map(tab => ({ key: `${i.port}:${tab.id}`, port: i.port, tab }))), [discovery])
   const active = useMemo(() => sessions.find(s => s.id === activeId) ?? sessions[0] ?? EMPTY_SESSION, [sessions, activeId])
-  const selectedConversation = activeConversationIds[active.id]
-  const activeMessages = selectedConversation ? ((history[active.id] ?? []).find(item => item.id === selectedConversation)?.messages ?? messages[active.id] ?? []) : (messages[active.id] ?? [])
   const activeTabKey = active.sendTab || active.tabIds?.[0] || allTabs[0]?.key
+  const messageKey = activeTabKey ? `${active.id}::${activeTabKey}` : active.id
+  const selectedConversation = activeConversationIds[messageKey] || activeConversationIds[active.id]
+  const activeMessages = selectedConversation ? ((history[active.id] ?? []).find(item => item.id === selectedConversation)?.messages ?? messages[messageKey] ?? messages[active.id] ?? []) : (messages[messageKey] ?? messages[active.id] ?? [])
 
   const toast = useCallback((text: string) => {
     const id = uid('t')
@@ -354,6 +355,7 @@ function App() {
   const selectSession = (id: string, goChat = true) => {
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
     setActiveId(id)
+    setActiveConversationIds(current => ({ ...current, [id]: null }))
     setExpandedSessions(current => ({ ...current, [id]: true }))
     if (goChat) setView('chat')
   }
@@ -365,7 +367,8 @@ function App() {
       const entry: Archived = { id: uid('h'), title: firstUser.content.slice(0, 48), time: nowTime(), messages: cur }
       setHistory(h => ({ ...h, [active.id]: [entry, ...(h[active.id] ?? [])].slice(0, 25) }))
     }
-    setMessages(m => ({ ...m, [active.id]: [] }))
+    const targetKey = activeTabKey ? `${active.id}::${activeTabKey}` : active.id
+    setMessages(m => ({ ...m, [targetKey]: [] }))
     setActiveConversationIds(current => ({ ...current, [active.id]: null }))
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null }
     setGenerating(false)
@@ -395,10 +398,11 @@ function App() {
     if (active.status === 'offline') return toast(`${active.label} is offline — messages can’t be sent`)
     const id = active.id
     setDraft('')
-    setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'user', content: text, time: nowTime() }] }))
+    const targetKey = activeTabKey ? `${id}::${activeTabKey}` : id
+    setMessages(m => ({ ...m, [targetKey]: [...(m[targetKey] ?? []), { role: 'user', content: text, time: nowTime() }] }))
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
-    const reply = (content: string) => setMessages(m => ({ ...m, [id]: [...(m[id] ?? []), { role: 'assistant', time: nowTime(), content }] }))
+    const reply = (content: string) => setMessages(m => ({ ...m, [targetKey]: [...(m[targetKey] ?? []), { role: 'assistant', time: nowTime(), content }] }))
     try {
 const tabKey = active.sendTab || active.tabIds?.[0]
       const receiveKey = active.receiveTab || tabKey
