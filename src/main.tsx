@@ -126,10 +126,11 @@ function App() {
   const [modal, setModal] = useState<null | 'register' | 'palette' | 'help' | 'bell'>(null)
   const replyTimer = useRef<number | null>(null)
 
+  const allTabs = useMemo<TabInfo[]>(() => discovery.flatMap(i => i.tabs.map(tab => ({ key: `${i.port}:${tab.id}`, port: i.port, tab }))), [discovery])
   const active = useMemo(() => sessions.find(s => s.id === activeId) ?? sessions[0] ?? EMPTY_SESSION, [sessions, activeId])
   const selectedConversation = activeConversationIds[active.id]
   const activeMessages = selectedConversation ? ((history[active.id] ?? []).find(item => item.id === selectedConversation)?.messages ?? messages[active.id] ?? []) : (messages[active.id] ?? [])
-  const activeTabKey = active.sendTab || active.tabIds?.[0]
+  const activeTabKey = active.sendTab || active.tabIds?.[0] || allTabs[0]?.key
 
   const toast = useCallback((text: string) => {
     const id = uid('t')
@@ -142,7 +143,6 @@ function App() {
   }, [])
 
   /* ── Claude tabs: names, colours, active tab ── */
-  const allTabs = useMemo<TabInfo[]>(() => discovery.flatMap(i => i.tabs.map(tab => ({ key: `${i.port}:${tab.id}`, port: i.port, tab }))), [discovery])
   const rawTitle = (key: string) => cleanTitle(allTabs.find(t => t.key === key)?.tab.title) || `Claude tab · ${key.split(':')[0]}`
   const nameOf = (key: string) => tabNames[key]?.trim() || rawTitle(key)
   const colorOf = (key?: string, fallback: string = DEFAULT_ACCENT) => (key ? tabColors[key] ?? hashColor(key) : fallback)
@@ -152,7 +152,7 @@ function App() {
     return next
   })
   const assignTab = (key: string, sessionId: string = active.id) => setSessions(cur => cur.map(s => s.id === sessionId
-    ? { ...s, sendTab: s.sendTab || key, receiveTab: s.receiveTab || key, tabIds: Array.from(new Set([...(s.tabIds || []), key])) } : s))
+    ? { ...s, sendTab: key, receiveTab: key, tabIds: Array.from(new Set([...(s.tabIds || []), key])) } : s))
   const removeTab = (key: string) => setSessions(current => current.map(s => ({
     ...s,
     tabIds: (s.tabIds || []).filter(k => k !== key),
@@ -353,9 +353,6 @@ function App() {
 
   const selectSession = (id: string, goChat = true) => {
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
-    const conversationId = activeConversationIds[id]
-    const savedConversation = conversationId ? (history[id] ?? []).find(item => item.id === conversationId) : undefined
-    if (savedConversation) setMessages(current => ({ ...current, [id]: [...savedConversation.messages] }))
     setActiveId(id)
     setExpandedSessions(current => ({ ...current, [id]: true }))
     if (goChat) setView('chat')
