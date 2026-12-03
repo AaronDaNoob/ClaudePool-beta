@@ -154,7 +154,8 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
   // Check if port already has a matching claude tab
   const existingTabs = await listTabs(port)
   if (existingTabs.length > 0) {
-    return true
+    const hasClaude = existingTabs.some(tab => tab.url?.startsWith('https://claude.ai/'))
+    if (hasClaude) return true
   }
 
   /* Note: Chrome ignores --remote-debugging-port on the default profile,
@@ -168,6 +169,7 @@ export async function openLogin(userDataDir: string, profileId = 'default'): Pro
     `--user-data-dir=${profileDir}`,
     '--no-first-run',
     '--no-default-browser-check',
+    '--new-window',
     'https://claude.ai/login'
   ]
 
