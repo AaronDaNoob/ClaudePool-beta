@@ -876,8 +876,8 @@ function SessionsView(p: Ctx & { onRegister: () => void; onScan: () => void; sca
           <div className="section-title">{tabs.list.length} Claude tab{tabs.list.length === 1 ? '' : 's'} detected</div>
           <p className="section-copy">Authorized localhost debugging endpoints responded on {ports.join(', ')}. Rename or recolour a tab — the app highlight follows the active one.</p>
           <div className="tab-list">
-            {tabs.list.map(({ key, port, tab }) => {
-              const on = key === tabs.activeKey
+ {tabs.list.map(({ key, port, tab }) => {
+               const on = key === tabs.activeKey
               const color = tabs.colorOf(key)
               const usage = p.usageMap[key]
               return (
@@ -957,7 +957,9 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
 /* ───────────────────────── grid ───────────────────────── */
 
 function GridView({ tabs, usageMap, focusTab, sessions, selectSession }: { tabs: TabApi; usageMap: Record<string, string>; focusTab: (port: number, tab: Tab) => void; sessions: Session[]; selectSession: (id: string) => void }) {
-  const [cols, setCols] = useState<2 | 3>(2)
+  const [cols, setCols] = useState<1 | 2 | 3>(2)
+  const [query, setQuery] = useState('')
+  const visibleTabs = tabs.list.filter(item => `${tabs.nameOf(item.key)} ${item.port} ${item.tab.url || ''}`.toLowerCase().includes(query.toLowerCase()))
   return (
     <div className="page">
       <div className="page-heading">
@@ -965,17 +967,19 @@ function GridView({ tabs, usageMap, focusTab, sessions, selectSession }: { tabs:
           <h1>Grid View</h1>
           <p>Arrange and monitor your connected Claude tabs and sessions in a responsive grid layout.</p>
         </div>
-        <div className="page-actions">
-          <div className="segmented">
-            <button className={cols === 2 ? 'on' : ''} onClick={() => setCols(2)}>2 Columns</button>
-            <button className={cols === 3 ? 'on' : ''} onClick={() => setCols(3)}>3 Columns</button>
+        <div className="page-actions grid-controls">
+          <input className="grid-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter tabs" aria-label="Filter tabs" />
+          <div className="segmented" aria-label="Grid columns">
+            <button className={cols === 1 ? 'on' : ''} onClick={() => setCols(1)}>1</button>
+            <button className={cols === 2 ? 'on' : ''} onClick={() => setCols(2)}>2</button>
+            <button className={cols === 3 ? 'on' : ''} onClick={() => setCols(3)}>3</button>
           </div>
         </div>
       </div>
-      {tabs.list.length === 0 ? (
+      {visibleTabs.length === 0 ? (
         <div className="empty-state boxed">
           <h2>No Claude tabs detected</h2>
-          <p>Click Add Claude tab from Sessions or Grid to connect accounts.</p>
+          <p>{query ? 'No tabs match this filter.' : 'Click Add Claude tab from Sessions or Grid to connect accounts.'}</p>
         </div>
       ) : (
         <div className={`grid-layout cols-${cols}`}>
