@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp, Bell, Check, ChevronRight, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
-  MessageSquare, Moon, PanelLeftClose, Pencil, Plus, Radio, RefreshCw, Search, Settings,
+  LayoutGrid, MessageSquare, Moon, PanelLeftClose, Pencil, Plus, Radio, RefreshCw, Search, Settings,
   Square, Sun, Trash2, Users, X,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -14,7 +14,7 @@ import './polish.css'
 /* ───────────────────────── types ───────────────────────── */
 
 type Status = 'connected' | 'idle' | 'offline'
-type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'settings'
+type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'grid' | 'settings'
 type Session = {
   id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string
   color: string; latency: string; tabIds?: string[]; sendTab?: string; receiveTab?: string
@@ -524,6 +524,7 @@ const tabKey = active.sendTab || active.tabIds?.[0]
           focusTab={focusTab} onRemove={removeSession} lastSync={lastSync} usageMap={usageMap} />}
         {view === 'routing' && <RoutingView {...ctx} messages={messages} />}
         {view === 'usage' && <UsageView tabs={tabs} usageMap={usageMap} focusTab={focusTab} />}
+        {view === 'grid' && <GridView tabs={tabs} usageMap={usageMap} focusTab={focusTab} sessions={sessions} selectSession={selectSession} />}
         {view === 'settings' && <SettingsView prefs={prefs} setPrefs={setPrefs} onReset={() => {
           if (!window.confirm('Reset all local sessions, conversations and settings?')) return
           setSessions(initialSessions); setMessages(initialMessages); setHistory({}); setPrefs(defaultPrefs); setActiveId('work')
@@ -643,6 +644,7 @@ function Sidebar(p: {
         <NavItem icon={<Users size={17} />} label="Sessions" active={view === 'sessions'} onClick={() => p.setView('sessions')} show={open} />
         <NavItem icon={<Radio size={17} />} label="Routing" active={view === 'routing'} onClick={() => p.setView('routing')} show={open} />
         <NavItem icon={<Clock3 size={17} />} label="Usage" active={view === 'usage'} onClick={() => p.setView('usage')} show={open} />
+        <NavItem icon={<LayoutGrid size={17} />} label="Grid" active={view === 'grid'} onClick={() => p.setView('grid')} show={open} />
       </nav>
 
       {open && <div className="section-label"><span>Sessions</span><button className="icon-btn small" onClick={p.onRegister} aria-label="Register session" title="Register session"><Plus size={14} /></button></div>}
@@ -948,6 +950,61 @@ function RoutingView(p: Ctx & { messages: Record<string, Message[]> }) {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/* ───────────────────────── grid ───────────────────────── */
+
+function GridView({ tabs, usageMap, focusTab, sessions, selectSession }: { tabs: TabApi; usageMap: Record<string, string>; focusTab: (port: number, tab: Tab) => void; sessions: Session[]; selectSession: (id: string) => void }) {
+  const [cols, setCols] = useState<2 | 3>(2)
+  return (
+    <div className="page">
+      <div className="page-heading">
+        <div>
+          <h1>Grid View</h1>
+          <p>Arrange and monitor your connected Claude tabs and sessions in a responsive grid layout.</p>
+        </div>
+        <div className="page-actions">
+          <div className="segmented">
+            <button className={cols === 2 ? 'on' : ''} onClick={() => setCols(2)}>2 Columns</button>
+            <button className={cols === 3 ? 'on' : ''} onClick={() => setCols(3)}>3 Columns</button>
+          </div>
+        </div>
+      </div>
+      {tabs.list.length === 0 ? (
+        <div className="empty-state boxed">
+          <h2>No Claude tabs detected</h2>
+          <p>Click Add Claude tab from Sessions or Grid to connect accounts.</p>
+        </div>
+      ) : (
+        <div className={`grid-layout cols-${cols}`}>
+          {tabs.list.map(({ key, port, tab }) => {
+            const color = tabs.colorOf(key)
+            const usage = usageMap[key]
+            const isActive = key === tabs.activeKey
+            return (
+              <div className={'grid-card' + (isActive ? ' active-grid-card' : '')} style={cssVars({ '--row': color })} key={key}>
+                <div className="grid-card-head">
+                  <div className="grid-card-title">
+                    <i className="tab-dot" />
+                    <strong className="truncate">{tabs.nameOf(key)}</strong>
+                  </div>
+                  <span className="grid-port">Port {port}</span>
+                </div>
+                <div className="grid-card-body">
+                  <div className="detail"><span>Status</span><strong>{isActive ? 'Active session tab' : 'Connected'}</strong></div>
+                  <div className="detail"><span>Usage</span><strong>{usage || 'Active & ready'}</strong></div>
+                </div>
+                <div className="grid-card-foot">
+                  <button className="secondary-btn compact" onClick={() => { tabs.assign(key) }}>Use in Chat</button>
+                  <button className="primary-btn compact" onClick={() => focusTab(port, tab)}>Focus Tab</button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
