@@ -6,9 +6,9 @@ ClaudePool stores workspace metadata and conversation history locally. Browser a
 
 > **Important:** ClaudePool does not combine subscription quotas, bypass account limits, collect passwords, extract cookies, or silently route requests between accounts. Use only browser sessions and integrations you are authorized to control. ClaudePool's consumer-tab bridge is local and subject to Claude/Anthropic terms and browser limitations.
 
-## Built for Deliberate Routing
+## Design Note
 
-ClaudePool makes multi-session work visible: each message has an explicit destination, each response has an explicit source, and local history stays attached to the session that produced it.
+ClaudePool keeps sending and receiving explicit. That makes it easier to see which browser tab handled a message and keeps each conversation with the session it belongs to.
 
 ## What ClaudePool Does
 
