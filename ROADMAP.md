@@ -27,10 +27,11 @@
 - [x] Add enterprise telemetry export and audit logging
 - [x] Define multi-tenant session isolation profiles and workspace sharing guardrails
 - [x] Add automated multi-account health ping and heartbeat scheduling
+- [x] Implement cloud backup and encrypted workspace sync connector
 
 ## Next
 
-- [ ] Implement cloud backup and encrypted workspace sync connector
+- [ ] Add decentralized peer-to-peer session relay support
 
 ## Later
 
