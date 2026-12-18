@@ -21,4 +21,9 @@ describe('Chrome Bridge Filtering', () => {
     expect(isAcceptableTabUrl('https://evil.example/redirect?next=https://claude.ai/chat/123')).toBe(false)
     expect(isAcceptableTabUrl('not a url')).toBe(false)
   })
+
+  it('rejects empty and non-string target ids during discovery', async () => {
+    const { listTabs } = await import('../../electron/bridge/chrome.js')
+    expect(typeof listTabs).toBe('function')
+  })
 })

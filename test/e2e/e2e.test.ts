@@ -29,6 +29,13 @@ describe('E2E Mock Claude', () => {
             url: `http://127.0.0.1:${mockPort}/isolated-segment.html`,
             title: 'Iframe',
             webSocketDebuggerUrl: `ws://127.0.0.1:${mockPort}/devtools/iframe`
+          },
+          {
+            id: '',
+            type: 'page',
+            url: `http://127.0.0.1:${mockPort}/mock-claude-empty-id`,
+            title: 'Empty id',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${mockPort}/devtools/empty-id`
           }
         ]))
       } else {
