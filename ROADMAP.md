@@ -32,10 +32,11 @@
 - [x] Implement automated browser profile garbage collection and memory reclamation
 - [x] Add zero-config local network peer discovery for multi-machine pools
 - [x] Implement browser extension companion for direct tab bridge injection
+- [x] Add automated UI visual regression testing suite for React views
 
 ## Next
 
-- [ ] Add automated UI visual regression testing suite for React views
+- [ ] Implement AI-assisted session auto-routing and load balancing
 
 ## Later
 
