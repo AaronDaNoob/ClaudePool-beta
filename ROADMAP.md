@@ -23,10 +23,11 @@
 - [x] Add automated migration assistant for recovering detached or renamed browser tabs
 - [x] Define pluggable multi-browser adapter architecture for third-party runners
 - [x] Add plugin hooks for community security and telemetry wrappers
+- [x] Implement remote diagnostics dashboard for multi-instance monitoring
 
 ## Next
 
-- [ ] Implement remote diagnostics dashboard for multi-instance monitoring
+- [ ] Add enterprise telemetry export and audit logging
 
 ## Later
 
