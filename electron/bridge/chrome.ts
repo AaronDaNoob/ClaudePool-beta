@@ -90,7 +90,15 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
               url: t.url,
               title: t.title,
               type: t.type,
-              webSocketDebuggerUrl: t.webSocketDebuggerUrl
+              webSocketDebuggerUrl: (() => {
+                if (typeof t.webSocketDebuggerUrl !== 'string') return undefined
+                try {
+                  const ws = new URL(t.webSocketDebuggerUrl)
+                  return (ws.protocol === 'ws:' || ws.protocol === 'wss:') && (ws.hostname === '127.0.0.1' || ws.hostname === 'localhost' || ws.hostname === '::1') ? t.webSocketDebuggerUrl : undefined
+                } catch {
+                  return undefined
+                }
+              })()
             }))
           resolve(filtered)
         } catch {
