@@ -115,6 +115,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
             .filter((t: any) => {
               if (seen.size >= 1000) return false
               if (!t || typeof t.id !== 'string' || t.id.length === 0 || seen.has(t.id) || t.type !== 'page' || typeof t.url !== 'string' || !isAcceptableTabUrl(t.url)) return false
+              if (t.url.includes('chrome-error://') || t.url.includes('about:blank')) return false
               seen.add(t.id)
               return true
             })

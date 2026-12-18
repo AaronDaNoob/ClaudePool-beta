@@ -35,6 +35,21 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('ignores chrome-error and about:blank pseudo-pages', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify([
+        { id: 'err', type: 'page', url: 'chrome-error://chromewebdata/' },
+        { id: 'blank', type: 'page', url: 'about:blank' }
+      ]))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    const tabs = await listTabs(port)
+    expect(tabs).toEqual([])
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
   it('handles tabs without titles cleanly', async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
