@@ -154,7 +154,7 @@ export async function discoverTabs(): Promise<Array<{ port: number; tabs: Array<
   const ports = [9222, 9223, 9224, 9225, 9226, 9227, 9228, 9229, 9230]
   const results = await Promise.all(ports.map(async port => {
     const tabs = await listTabs(port)
-    const publicTabs = tabs.map(({ webSocketDebuggerUrl, ...rest }) => rest)
+    const publicTabs = tabs.slice(0, 250).map(({ webSocketDebuggerUrl, ...rest }) => rest)
     return { port, tabs: publicTabs }
   }))
   return results.filter(r => r.tabs.length > 0)

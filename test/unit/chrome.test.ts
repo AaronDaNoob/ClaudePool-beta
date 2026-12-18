@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import http from 'node:http'
-import { isAcceptableTabUrl, listTabs } from '../../electron/bridge/chrome.js'
+import { isAcceptableTabUrl, listTabs, discoverTabs } from '../../electron/bridge/chrome.js'
 
 describe('Chrome Bridge Filtering', () => {
   it('accepts valid claude.ai page urls', () => {
@@ -32,6 +32,17 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as any).port as number
     await expect(listTabs(port)).resolves.toEqual([])
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
+  it('caps discovered tabs per port during discovery', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(Array.from({ length: 300 }, (_, i) => ({ id: `t-${i}`, type: 'page', url: 'https://claude.ai/chat/1' }))))
+    })
+    await new Promise<void>(resolve => server.listen(9222, '127.0.0.1', resolve))
+    const results = await discoverTabs()
+    expect(results[0].tabs.length).toBe(250)
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
