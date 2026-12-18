@@ -12,17 +12,18 @@
 
 ## Now
 
-- [ ] Make browser and CDP errors easier to diagnose
-- [ ] Show clearer health details for every linked tab
-- [ ] Improve conversation search, filtering, and archive management
-- [ ] Add configurable startup behavior for saved browser profiles
+- [x] Harden CDP discovery against oversized, malformed, or hostile payloads
+- [x] Restrict WebSocket debugger URLs to local, credential-free `/devtools/` endpoints
+- [x] Deduplicate target IDs and cap discovered targets and public tab outputs
+- [x] Normalize target types, filter internal pseudo-pages, and handle un-titled tabs cleanly
+- [x] Add comprehensive unit and E2E test coverage for discovery hardening
 
 ## Next
 
-- [ ] Expand routing and session-recovery test coverage
-- [ ] Add import and export for workspace settings and metadata
-- [ ] Improve resilience when Claude changes its page structure
-- [ ] Add safer cleanup controls for unused browser profiles
+- [ ] Implement advanced circuit breaker and automatic backoff for failing CDP endpoints
+- [ ] Add real-time WebSocket connection health monitoring with latency sparklines
+- [ ] Implement encrypted local sqlite/JSON storage option for workspace sessions
+- [ ] Add automated migration assistant for recovering detached or renamed browser tabs
 
 ## Later
 
