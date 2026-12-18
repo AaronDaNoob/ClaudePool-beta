@@ -17,9 +17,21 @@ export function getAllowedOrigins(): string[] {
 export function isAcceptableTabUrl(url: string): boolean {
   if (!url || typeof url !== 'string') return false
   if (url.includes('isolated-segment')) return false
-  if (url.startsWith('devtools://') || url.startsWith('chrome-extension://') || url.startsWith('about:')) return false
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  if (parsed.protocol === 'devtools:' || parsed.protocol === 'chrome-extension:' || parsed.protocol === 'about:') return false
   const origins = getAllowedOrigins()
-  return origins.some(origin => url.startsWith(origin))
+  return origins.some(origin => {
+    try {
+      return parsed.origin === new URL(origin).origin
+    } catch {
+      return false
+    }
+  })
 }
 
 export interface TabInfo {

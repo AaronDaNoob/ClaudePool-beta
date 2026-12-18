@@ -15,4 +15,10 @@ describe('Chrome Bridge Filtering', () => {
     expect(isAcceptableTabUrl('devtools://devtools/bundled/inspector.html')).toBe(false)
     expect(isAcceptableTabUrl('about:blank')).toBe(false)
   })
+
+  it('does not accept lookalike hosts or malformed urls', () => {
+    expect(isAcceptableTabUrl('https://claude.ai.evil.example/chat/123')).toBe(false)
+    expect(isAcceptableTabUrl('https://evil.example/redirect?next=https://claude.ai/chat/123')).toBe(false)
+    expect(isAcceptableTabUrl('not a url')).toBe(false)
+  })
 })
