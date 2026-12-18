@@ -35,6 +35,18 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('bounds discovered tab titles', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify([{ id: 'safe', type: 'page', url: 'https://claude.ai/chat/1', title: 'x'.repeat(600) }]))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    const tabs = await listTabs(port)
+    expect(tabs[0].title).toHaveLength(512)
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
   it('rejects invalid negative CDP content lengths', async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': '-1' })
