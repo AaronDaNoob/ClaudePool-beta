@@ -26,10 +26,11 @@
 - [x] Implement remote diagnostics dashboard for multi-instance monitoring
 - [x] Add enterprise telemetry export and audit logging
 - [x] Define multi-tenant session isolation profiles and workspace sharing guardrails
+- [x] Add automated multi-account health ping and heartbeat scheduling
 
 ## Next
 
-- [ ] Add automated multi-account health ping and heartbeat scheduling
+- [ ] Implement cloud backup and encrypted workspace sync connector
 
 ## Later
 
