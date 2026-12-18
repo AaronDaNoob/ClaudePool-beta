@@ -24,10 +24,11 @@
 - [x] Define pluggable multi-browser adapter architecture for third-party runners
 - [x] Add plugin hooks for community security and telemetry wrappers
 - [x] Implement remote diagnostics dashboard for multi-instance monitoring
+- [x] Add enterprise telemetry export and audit logging
 
 ## Next
 
-- [ ] Add enterprise telemetry export and audit logging
+- [ ] Define multi-tenant session isolation profiles and workspace sharing guardrails
 
 ## Later
 
