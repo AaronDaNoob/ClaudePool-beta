@@ -17,13 +17,14 @@
 - [x] Deduplicate target IDs and cap discovered targets and public tab outputs
 - [x] Normalize target types, filter internal pseudo-pages, and handle un-titled tabs cleanly
 - [x] Add comprehensive unit and E2E test coverage for discovery hardening
+- [x] Implement advanced circuit breaker and automatic backoff for failing CDP endpoints
 
 ## Next
 
-- [ ] Implement advanced circuit breaker and automatic backoff for failing CDP endpoints
 - [ ] Add real-time WebSocket connection health monitoring with latency sparklines
 - [ ] Implement encrypted local sqlite/JSON storage option for workspace sessions
 - [ ] Add automated migration assistant for recovering detached or renamed browser tabs
+- [ ] Define pluggable multi-browser adapter architecture for third-party runners
 
 ## Later
 
