@@ -45,8 +45,18 @@ export interface TabInfo {
 export async function listTabs(port: number): Promise<TabInfo[]> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return []
   return new Promise((resolve) => {
+    let resolved = false
+    const safeResolve = (val: TabInfo[]) => {
+      if (!resolved) {
+        resolved = true
+        resolve(val)
+      }
+    }
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 800)
+    const timeout = setTimeout(() => {
+      controller.abort()
+      safeResolve([])
+    }, 800)
 
     const req = http.get({
       hostname: '127.0.0.1',
@@ -57,7 +67,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
       if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
         res.resume()
         clearTimeout(timeout)
-        resolve([])
+        safeResolve([])
         return
       }
       const contentType = String(res.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase()
@@ -65,19 +75,19 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
       if (Number.isFinite(contentLength) && contentLength < 0) {
         res.resume()
         clearTimeout(timeout)
-        resolve([])
+        safeResolve([])
         return
       }
       if (Number.isFinite(contentLength) && contentLength > 1_000_000) {
         res.resume()
         clearTimeout(timeout)
-        resolve([])
+        safeResolve([])
         return
       }
       if (contentType && contentType !== 'application/json' && !contentType.endsWith('+json')) {
         res.resume()
         clearTimeout(timeout)
-        resolve([])
+        safeResolve([])
         return
       }
       clearTimeout(timeout)
@@ -89,7 +99,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
         if (body.length > 1_000_000) {
           tooLarge = true
           res.destroy()
-          resolve([])
+          safeResolve([])
         }
       })
       res.on('end', () => {
@@ -97,7 +107,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
         try {
           const arr = JSON.parse(body)
           if (!Array.isArray(arr)) {
-            resolve([])
+            safeResolve([])
             return
           }
           const seen = new Set<string>()
@@ -125,16 +135,16 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
                 }
               })()
             }))
-          resolve(filtered)
+          safeResolve(filtered)
         } catch {
-          resolve([])
+          safeResolve([])
         }
       })
     })
 
     req.on('error', () => {
       clearTimeout(timeout)
-      resolve([])
+      safeResolve([])
     })
   })
 }
