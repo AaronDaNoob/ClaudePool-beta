@@ -61,7 +61,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
         return
       }
       const contentType = String(res.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase()
-      if (contentType && contentType !== 'application/json') {
+      if (contentType && contentType !== 'application/json' && !contentType.endsWith('+json')) {
         res.resume()
         clearTimeout(timeout)
         resolve([])
