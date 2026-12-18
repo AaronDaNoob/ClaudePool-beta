@@ -25,10 +25,11 @@
 - [x] Add plugin hooks for community security and telemetry wrappers
 - [x] Implement remote diagnostics dashboard for multi-instance monitoring
 - [x] Add enterprise telemetry export and audit logging
+- [x] Define multi-tenant session isolation profiles and workspace sharing guardrails
 
 ## Next
 
-- [ ] Define multi-tenant session isolation profiles and workspace sharing guardrails
+- [ ] Add automated multi-account health ping and heartbeat scheduling
 
 ## Later
 
