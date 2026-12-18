@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { isAcceptableTabUrl } from '../../electron/bridge/chrome.js'
+import http from 'node:http'
+import { isAcceptableTabUrl, listTabs } from '../../electron/bridge/chrome.js'
 
 describe('Chrome Bridge Filtering', () => {
   it('accepts valid claude.ai page urls', () => {
@@ -23,7 +24,24 @@ describe('Chrome Bridge Filtering', () => {
   })
 
   it('rejects empty and non-string target ids during discovery', async () => {
-    const { listTabs } = await import('../../electron/bridge/chrome.js')
-    expect(typeof listTabs).toBe('function')
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify([{ id: '', type: 'page', url: 'https://claude.ai/chat/1' }]))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    await expect(listTabs(port)).resolves.toEqual([])
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
+  it('returns no tabs for non-successful CDP responses', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(503)
+      res.end('temporarily unavailable')
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    await expect(listTabs(port)).resolves.toEqual([])
+    await new Promise<void>(resolve => server.close(() => resolve()))
   })
 })

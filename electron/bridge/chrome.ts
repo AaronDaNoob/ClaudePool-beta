@@ -54,6 +54,11 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
       signal: controller.signal
     }, res => {
       clearTimeout(timeout)
+      if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume()
+        resolve([])
+        return
+      }
       let body = ''
       res.setEncoding('utf8')
       res.on('data', chunk => { body += chunk })
