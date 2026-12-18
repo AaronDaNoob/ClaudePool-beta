@@ -45,6 +45,18 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('caps accepted CDP targets', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(Array.from({ length: 1001 }, (_, i) => ({ id: `tab-${i}`, type: 'page', url: 'https://claude.ai/chat/1' }))))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    const tabs = await listTabs(port)
+    expect(tabs).toHaveLength(1000)
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
   it('ignores remote websocket debugger endpoints', async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
