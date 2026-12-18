@@ -78,8 +78,13 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
             resolve([])
             return
           }
+          const seen = new Set<string>()
           const filtered: TabInfo[] = arr
-            .filter((t: any) => t && typeof t.id === 'string' && t.id.length > 0 && t.type === 'page' && typeof t.url === 'string' && isAcceptableTabUrl(t.url))
+            .filter((t: any) => {
+              if (!t || typeof t.id !== 'string' || t.id.length === 0 || seen.has(t.id) || t.type !== 'page' || typeof t.url !== 'string' || !isAcceptableTabUrl(t.url)) return false
+              seen.add(t.id)
+              return true
+            })
             .map((t: any) => ({
               id: t.id,
               url: t.url,
