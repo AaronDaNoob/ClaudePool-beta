@@ -97,7 +97,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
                 try {
                   const ws = new URL(t.webSocketDebuggerUrl)
                   const localHost = ws.hostname === '127.0.0.1' || ws.hostname === 'localhost' || ws.hostname === '::1'
-                  return (ws.protocol === 'ws:' || ws.protocol === 'wss:') && localHost && !ws.username && !ws.password ? t.webSocketDebuggerUrl : undefined
+                  return (ws.protocol === 'ws:' || ws.protocol === 'wss:') && localHost && ws.pathname.startsWith('/devtools/') && !ws.username && !ws.password ? t.webSocketDebuggerUrl : undefined
                 } catch {
                   return undefined
                 }
