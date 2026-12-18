@@ -34,6 +34,17 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('rejects oversized declared CDP content lengths', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': '1000001' })
+      res.end('[]')
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    await expect(listTabs(port)).resolves.toEqual([])
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
   it('accepts JSON-compatible CDP content types', async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/vnd.api+json; charset=utf-8' })
