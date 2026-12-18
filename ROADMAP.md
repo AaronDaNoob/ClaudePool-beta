@@ -20,10 +20,10 @@
 - [x] Implement advanced circuit breaker and automatic backoff for failing CDP endpoints
 - [x] Add real-time WebSocket connection health monitoring with latency sparklines
 - [x] Implement encrypted local sqlite/JSON storage option for workspace sessions
+- [x] Add automated migration assistant for recovering detached or renamed browser tabs
 
 ## Next
 
-- [ ] Add automated migration assistant for recovering detached or renamed browser tabs
 - [ ] Define pluggable multi-browser adapter architecture for third-party runners
 
 ## Later
