@@ -62,6 +62,12 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
       }
       const contentType = String(res.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase()
       const contentLength = Number(res.headers['content-length'])
+      if (Number.isFinite(contentLength) && contentLength < 0) {
+        res.resume()
+        clearTimeout(timeout)
+        resolve([])
+        return
+      }
       if (Number.isFinite(contentLength) && contentLength > 1_000_000) {
         res.resume()
         clearTimeout(timeout)
