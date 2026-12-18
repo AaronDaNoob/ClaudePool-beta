@@ -60,9 +60,18 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
         return
       }
       let body = ''
+      let tooLarge = false
       res.setEncoding('utf8')
-      res.on('data', chunk => { body += chunk })
+      res.on('data', chunk => {
+        body += chunk
+        if (body.length > 1_000_000) {
+          tooLarge = true
+          res.destroy()
+          resolve([])
+        }
+      })
       res.on('end', () => {
+        if (tooLarge) return
         try {
           const arr = JSON.parse(body)
           if (!Array.isArray(arr)) {

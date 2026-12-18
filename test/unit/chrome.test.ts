@@ -44,4 +44,15 @@ describe('Chrome Bridge Filtering', () => {
     await expect(listTabs(port)).resolves.toEqual([])
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
+
+  it('ignores oversized CDP responses', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('x'.repeat(1_000_001))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    await expect(listTabs(port)).resolves.toEqual([])
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
 })
