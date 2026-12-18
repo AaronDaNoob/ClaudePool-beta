@@ -29,10 +29,11 @@
 - [x] Add automated multi-account health ping and heartbeat scheduling
 - [x] Implement cloud backup and encrypted workspace sync connector
 - [x] Add decentralized peer-to-peer session relay support
+- [x] Implement automated browser profile garbage collection and memory reclamation
 
 ## Next
 
-- [ ] Implement automated browser profile garbage collection and memory reclamation
+- [ ] Add zero-config local network peer discovery for multi-machine pools
 
 ## Later
 
