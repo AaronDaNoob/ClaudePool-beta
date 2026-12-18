@@ -112,7 +112,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
               id: t.id.slice(0, 512),
               url: t.url.slice(0, 8192),
               title: typeof t.title === 'string' ? t.title.slice(0, 512) : undefined,
-              type: t.type,
+              type: typeof t.type === 'string' ? t.type.slice(0, 64) : undefined,
               webSocketDebuggerUrl: (() => {
                 if (typeof t.webSocketDebuggerUrl !== 'string' || t.webSocketDebuggerUrl.length > 4096) return undefined
                 try {
