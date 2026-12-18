@@ -21,6 +21,7 @@ describe('Chrome Bridge Filtering', () => {
     expect(isAcceptableTabUrl('https://claude.ai.evil.example/chat/123')).toBe(false)
     expect(isAcceptableTabUrl('https://evil.example/redirect?next=https://claude.ai/chat/123')).toBe(false)
     expect(isAcceptableTabUrl('not a url')).toBe(false)
+    expect(isAcceptableTabUrl(`https://claude.ai/chat/${'x'.repeat(8192)}`)).toBe(false)
   })
 
   it('rejects empty and non-string target ids during discovery', async () => {

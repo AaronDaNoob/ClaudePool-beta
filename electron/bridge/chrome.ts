@@ -15,7 +15,7 @@ export function getAllowedOrigins(): string[] {
 }
 
 export function isAcceptableTabUrl(url: string): boolean {
-  if (!url || typeof url !== 'string') return false
+  if (!url || typeof url !== 'string' || url.length > 8192) return false
   if (url.includes('isolated-segment')) return false
   let parsed: URL
   try {
