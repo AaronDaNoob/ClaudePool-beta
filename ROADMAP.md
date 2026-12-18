@@ -22,10 +22,11 @@
 - [x] Implement encrypted local sqlite/JSON storage option for workspace sessions
 - [x] Add automated migration assistant for recovering detached or renamed browser tabs
 - [x] Define pluggable multi-browser adapter architecture for third-party runners
+- [x] Add plugin hooks for community security and telemetry wrappers
 
 ## Next
 
-- [ ] Add plugin hooks for community security and telemetry wrappers
+- [ ] Implement remote diagnostics dashboard for multi-instance monitoring
 
 ## Later
 
