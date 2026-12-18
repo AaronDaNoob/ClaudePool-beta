@@ -45,6 +45,12 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('rejects invalid CDP ports without making a request', async () => {
+    await expect(listTabs(0)).resolves.toEqual([])
+    await expect(listTabs(65536)).resolves.toEqual([])
+    await expect(listTabs(1.5)).resolves.toEqual([])
+  })
+
   it('caps accepted CDP targets', async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })

@@ -43,6 +43,7 @@ export interface TabInfo {
 }
 
 export async function listTabs(port: number): Promise<TabInfo[]> {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return []
   return new Promise((resolve) => {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 800)
