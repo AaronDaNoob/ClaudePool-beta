@@ -56,8 +56,15 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
     }, res => {
       if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
         res.resume()
-        resolve([])
         clearTimeout(timeout)
+        resolve([])
+        return
+      }
+      const contentType = String(res.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase()
+      if (contentType && contentType !== 'application/json') {
+        res.resume()
+        clearTimeout(timeout)
+        resolve([])
         return
       }
       clearTimeout(timeout)
