@@ -31,10 +31,11 @@
 - [x] Add decentralized peer-to-peer session relay support
 - [x] Implement automated browser profile garbage collection and memory reclamation
 - [x] Add zero-config local network peer discovery for multi-machine pools
+- [x] Implement browser extension companion for direct tab bridge injection
 
 ## Next
 
-- [ ] Implement browser extension companion for direct tab bridge injection
+- [ ] Add automated UI visual regression testing suite for React views
 
 ## Later
 
