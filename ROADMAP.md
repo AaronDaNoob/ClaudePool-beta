@@ -21,10 +21,11 @@
 - [x] Add real-time WebSocket connection health monitoring with latency sparklines
 - [x] Implement encrypted local sqlite/JSON storage option for workspace sessions
 - [x] Add automated migration assistant for recovering detached or renamed browser tabs
+- [x] Define pluggable multi-browser adapter architecture for third-party runners
 
 ## Next
 
-- [ ] Define pluggable multi-browser adapter architecture for third-party runners
+- [ ] Add plugin hooks for community security and telemetry wrappers
 
 ## Later
 
