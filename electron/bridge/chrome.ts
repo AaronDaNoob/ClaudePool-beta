@@ -109,7 +109,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
               return true
             })
             .map((t: any) => ({
-              id: t.id,
+              id: t.id.slice(0, 512),
               url: t.url,
               title: typeof t.title === 'string' ? t.title.slice(0, 512) : undefined,
               type: t.type,
