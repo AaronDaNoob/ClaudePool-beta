@@ -114,7 +114,7 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
               title: typeof t.title === 'string' ? t.title.slice(0, 512) : undefined,
               type: t.type,
               webSocketDebuggerUrl: (() => {
-                if (typeof t.webSocketDebuggerUrl !== 'string') return undefined
+                if (typeof t.webSocketDebuggerUrl !== 'string' || t.webSocketDebuggerUrl.length > 4096) return undefined
                 try {
                   const ws = new URL(t.webSocketDebuggerUrl)
                   const localHost = ws.hostname === '127.0.0.1' || ws.hostname === 'localhost' || ws.hostname === '::1'

@@ -143,6 +143,17 @@ describe('Chrome Bridge Filtering', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('ignores oversized websocket debugger URLs', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify([{ id: 'safe', type: 'page', url: 'https://claude.ai/chat/1', webSocketDebuggerUrl: `ws://127.0.0.1/devtools/${'x'.repeat(4096)}` }]))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as any).port as number
+    await expect(listTabs(port)).resolves.toEqual([{ id: 'safe', type: 'page', url: 'https://claude.ai/chat/1', webSocketDebuggerUrl: undefined }])
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
   it('ignores websocket endpoints on a different port', async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
