@@ -54,12 +54,13 @@ export async function listTabs(port: number): Promise<TabInfo[]> {
       path: '/json',
       signal: controller.signal
     }, res => {
-      clearTimeout(timeout)
       if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
         res.resume()
         resolve([])
+        clearTimeout(timeout)
         return
       }
+      clearTimeout(timeout)
       let body = ''
       let tooLarge = false
       res.setEncoding('utf8')

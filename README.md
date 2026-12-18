@@ -14,7 +14,7 @@ ClaudePool keeps sending and receiving explicit. That makes it easier to see whi
 
 - Registers and labels independently authenticated Claude browser sessions.
 - Discovers authorized Claude tabs through localhost Chrome DevTools Protocol (CDP) endpoints.
-- Validates CDP ports, responses, target IDs, and credential-free local `/devtools/` WebSocket debugger endpoints on the expected CDP port before accepting discovery data, caps accepted targets at 1,000, deduplicates target IDs, and bounds response size to keep malformed or oversized browser responses harmless.
+- Validates CDP ports and response status before parsing target IDs or credential-free local `/devtools/` WebSocket debugger endpoints on the expected CDP port; it caps accepted targets at 1,000, deduplicates target IDs, and bounds response size to keep malformed or oversized browser responses harmless.
 - Filters discovered targets to actual Claude page tabs and ignores iframe targets such as `isolated-segment.html`.
 - Lets each session explicitly choose a **Send** tab and a **Receive** tab.
 - Keeps conversation histories separated by session.
