@@ -54,6 +54,19 @@ describe('Store', () => {
     expect(loaded).toEqual({ test: true })
   })
 
+  it('round trips encrypted state with custom tenant secret', async () => {
+    const secret = 'tenant-secret-xyz-123'
+    const store = createStore(tmpDir, { secret })
+    await store.save({ tenantData: 'secret-workspace-tokens' })
+    await store.flush()
+
+    const raw = await fs.readFile(path.join(tmpDir, 'state.json'), 'utf8')
+    expect(raw).not.toContain('secret-workspace-tokens')
+
+    const loaded = await store.load()
+    expect(loaded).toEqual({ tenantData: 'secret-workspace-tokens' })
+  })
+
   it('recovers from corrupt state file', async () => {
     const stateFile = path.join(tmpDir, 'state.json')
     await fs.writeFile(stateFile, 'INVALID JSON{{{', 'utf8')

@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises'
 import fsSync from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
+
+export interface StoreOptions {
+  secret?: string
+}
 
 export interface StoreInstance {
   load(): Promise<any | null>
@@ -8,8 +13,42 @@ export interface StoreInstance {
   flush(): Promise<void>
 }
 
-export function createStore(userDataDir: string): StoreInstance {
+function encryptPayload(data: any, secret: string): string {
+  const salt = crypto.randomBytes(16)
+  const iv = crypto.randomBytes(12)
+  const key = crypto.scryptSync(secret, salt, 32)
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
+  const plaintext = JSON.stringify(data)
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+  const tag = cipher.getAuthTag()
+  return JSON.stringify({
+    encrypted: true,
+    salt: salt.toString('hex'),
+    iv: iv.toString('hex'),
+    tag: tag.toString('hex'),
+    data: encrypted.toString('hex')
+  })
+}
+
+function decryptPayload(raw: string, secret: string): any {
+  const envelope = JSON.parse(raw)
+  if (!envelope.encrypted) {
+    return envelope.state || envelope
+  }
+  const salt = Buffer.from(envelope.salt, 'hex')
+  const iv = Buffer.from(envelope.iv, 'hex')
+  const tag = Buffer.from(envelope.tag, 'hex')
+  const ciphertext = Buffer.from(envelope.data, 'hex')
+  const key = crypto.scryptSync(secret, salt, 32)
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
+  decipher.setAuthTag(tag)
+  const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()])
+  return JSON.parse(decrypted.toString('utf8'))
+}
+
+export function createStore(userDataDir: string, options?: StoreOptions): StoreInstance {
   const stateFilePath = path.join(userDataDir, 'state.json')
+  const secret = options?.secret || process.env.CLAUDEPOOL_STORE_SECRET || 'claudepool-default-tenant-secret-key-32b'
   let saveTimer: NodeJS.Timeout | null = null
   let pendingState: any = null
   let isSaving = false
@@ -20,21 +59,23 @@ export function createStore(userDataDir: string): StoreInstance {
         return null
       }
       const raw = await fs.readFile(stateFilePath, 'utf8')
-      const parsed = JSON.parse(raw)
+      let parsed: any
+      try {
+        parsed = decryptPayload(raw, secret)
+      } catch {
+        parsed = JSON.parse(raw)
+      }
       if (parsed && typeof parsed === 'object' && 'state' in parsed) {
         return parsed.state
       }
       return parsed
     } catch (err) {
-      // Corrupt file recovery
       try {
         if (fsSync.existsSync(stateFilePath)) {
           const corruptPath = path.join(userDataDir, `state.corrupt-${Date.now()}.json`)
           await fs.rename(stateFilePath, corruptPath)
         }
-      } catch {
-        // ignore recovery rename error
-      }
+      } catch {}
       return null
     }
   }
@@ -48,8 +89,9 @@ export function createStore(userDataDir: string): StoreInstance {
     try {
       await fs.mkdir(userDataDir, { recursive: true })
       const tmpPath = `${stateFilePath}.${process.pid}.${Date.now()}.tmp`
-      const envelope = { version: 1, state: stateToSave }
-      await fs.writeFile(tmpPath, JSON.stringify(envelope, null, 2), 'utf8')
+      const innerEnvelope = { version: 1, state: stateToSave }
+      const payload = encryptPayload(innerEnvelope, secret)
+      await fs.writeFile(tmpPath, payload, 'utf8')
       await fs.rename(tmpPath, stateFilePath)
       isSaving = false
       if (pendingState !== null) {
