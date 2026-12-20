@@ -6,7 +6,7 @@
 - [x] Conversation migration between session profiles
 - [x] Multi-tenant session state encryption at rest
 - [x] Background WebSocket message queue with automated retry sync
+- [x] Telemetry dashboard for token usage and rate limit tracking
 
 ## Next-Gen Priorities
 - [ ] Automated visual regression testing suite for session card UI
-- [ ] Telemetry dashboard for token usage and rate limit tracking

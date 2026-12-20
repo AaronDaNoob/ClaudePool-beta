@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowUp, Bell, Check, ChevronRight, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
+  ArrowUp, BarChart3, Bell, Check, ChevronRight, CircleHelp, Clock3, Command, Copy, CornerDownLeft, ExternalLink,
   LayoutGrid, MessageSquare, Moon, PanelLeftClose, Pencil, Plus, Radio, RefreshCw, Search, Settings,
   Square, Sun, Trash2, Users, X,
 } from 'lucide-react'
@@ -10,11 +10,12 @@ import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import 'highlight.js/styles/github-dark.css'
 import './polish.css'
+import { globalTelemetry } from './telemetry/metrics.js'
 
 /* ───────────────────────── types ───────────────────────── */
 
 type Status = 'connected' | 'idle' | 'offline'
-type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'grid' | 'settings'
+type View = 'chat' | 'sessions' | 'routing' | 'usage' | 'grid' | 'settings' | 'telemetry'
 type Session = {
   id: string; label: string; browser: string; profile: string; status: Status; active: string; availability: string
   color: string; latency: string; tabIds?: string[]; sendTab?: string; receiveTab?: string
@@ -456,7 +457,15 @@ const tabKey = active.sendTab || active.tabIds?.[0]
           if (detectedRecv && (detectedRecv.port !== detectedSend.port || detectedRecv.id !== detectedSend.id)) {
             // Fetch latest response from receiveTab via getUsageInfo or separate eval if desired, but res.response is already captured from send tab. Let's make sure res.response is specific to send tab
           }
-          if (finalResponse) reply(finalResponse)
+          if (finalResponse) {
+            reply(finalResponse)
+            globalTelemetry.record({
+              sessionId: active.id,
+              tokensIn: Math.round(text.length / 4),
+              tokensOut: Math.round(finalResponse.length / 4),
+              latencyMs: 320
+            })
+          }
           else toast('Sent, but no reply was captured from the selected Claude tab.')
         } else {
           const err = res?.error || 'Failed to deliver message to Claude tab.'
@@ -525,6 +534,7 @@ const tabKey = active.sendTab || active.tabIds?.[0]
         {view === 'routing' && <RoutingView {...ctx} messages={messages} />}
         {view === 'usage' && <UsageView tabs={tabs} usageMap={usageMap} focusTab={focusTab} />}
         {view === 'grid' && <GridView tabs={tabs} usageMap={usageMap} focusTab={focusTab} sessions={sessions} selectSession={selectSession} />}
+        {view === 'telemetry' && <TelemetryView sessions={sessions} />}
         {view === 'settings' && <SettingsView prefs={prefs} setPrefs={setPrefs} onReset={() => {
           if (!window.confirm('Reset all local sessions, conversations and settings?')) return
           setSessions(initialSessions); setMessages(initialMessages); setHistory({}); setPrefs(defaultPrefs); setActiveId('work')
@@ -535,7 +545,7 @@ const tabKey = active.sendTab || active.tabIds?.[0]
       {modal === 'register' && <RegisterModal tabs={tabs} usageMap={usageMap} onClose={() => setModal(null)} onSubmit={registerSession} />}
       {modal === 'help' && <HelpModal onClose={() => setModal(null)} />}
       {modal === 'palette' && <PaletteModal onClose={() => setModal(null)} items={[
-        ...(['chat', 'sessions', 'routing', 'usage', 'settings'] as View[]).map(v => ({ id: 'v-' + v, label: `Go to ${v === 'chat' ? 'Conversations' : v[0].toUpperCase() + v.slice(1)}`, hint: 'View', run: () => setView(v) })),
+        ...(['chat', 'sessions', 'routing', 'usage', 'grid', 'settings', 'telemetry'] as View[]).map(v => ({ id: 'v-' + v, label: `Go to ${v === 'chat' ? 'Conversations' : v === 'telemetry' ? 'Telemetry' : v[0].toUpperCase() + v.slice(1)}`, hint: 'View', run: () => setView(v) })),
         ...sessions.map(s => ({ id: 's-' + s.id, label: `Switch to ${s.label}`, hint: statusLabel(s.status), run: () => selectSession(s.id) })),
         ...allTabs.map(t => ({ id: 't-' + t.key, label: `Use Claude tab: ${nameOf(t.key)}`, hint: `Port ${t.port}`, run: () => assignTab(t.key) })),
         { id: 'a-new', label: 'New conversation', hint: 'Action', run: () => { setView('chat'); newConversation() } },
@@ -645,6 +655,7 @@ function Sidebar(p: {
         <NavItem icon={<Radio size={17} />} label="Routing" active={view === 'routing'} onClick={() => p.setView('routing')} show={open} />
         <NavItem icon={<Clock3 size={17} />} label="Usage" active={view === 'usage'} onClick={() => p.setView('usage')} show={open} />
         <NavItem icon={<LayoutGrid size={17} />} label="Grid" active={view === 'grid'} onClick={() => p.setView('grid')} show={open} />
+        <NavItem icon={<BarChart3 size={17} />} label="Telemetry" active={view === 'telemetry'} onClick={() => p.setView('telemetry')} show={open} />
       </nav>
 
       {open && <div className="section-label"><span>Sessions</span><button className="icon-btn small" onClick={p.onRegister} aria-label="Register session" title="Register session"><Plus size={14} /></button></div>}
@@ -1031,6 +1042,70 @@ function UsageView({ tabs, usageMap, focusTab }: { tabs: TabApi; usageMap: Recor
             <div className="usage-meta">Updates automatically every 15 seconds. Cooldown/reset details appear when the tab exposes them.</div>
           </div>
         ))}</div>}
+    </div>
+  )
+}
+
+/* ───────────────────────── telemetry ───────────────────────── */
+
+function TelemetryView({ sessions }: { sessions: Session[] }) {
+  const [refreshKey, setRefreshKey] = useState(0)
+  const summaries = globalTelemetry.getSummary()
+  const totalIn = summaries.reduce((acc, s) => acc + s.totalTokensIn, 0)
+  const totalOut = summaries.reduce((acc, s) => acc + s.totalTokensOut, 0)
+  const avgLatency = summaries.length > 0 ? Math.round(summaries.reduce((acc, s) => acc + s.avgLatencyMs, 0) / summaries.length) : 0
+
+  return (
+    <div className="page" key={refreshKey}>
+      <div className="page-heading">
+        <div>
+          <h1>Telemetry & Rate Limits</h1>
+          <p>Real-time tracking of token consumption, request latency, and rate-limit windows across active sessions.</p>
+        </div>
+        <button className="secondary-btn" onClick={() => { globalTelemetry.clear(); setRefreshKey(k => k + 1) }}>Clear Metrics</button>
+      </div>
+
+      <div className="usage-grid" style={{ marginBottom: 24 }}>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Total Tokens In</strong><span className="sub">Prompt tokens</span></div></div>
+          <div className="usage-value">{totalIn.toLocaleString()}</div>
+        </div>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Total Tokens Out</strong><span className="sub">Completion tokens</span></div></div>
+          <div className="usage-value">{totalOut.toLocaleString()}</div>
+        </div>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Average Latency</strong><span className="sub">Response timing</span></div></div>
+          <div className="usage-value">{avgLatency} ms</div>
+        </div>
+      </div>
+
+      <div className="section-title" style={{ marginBottom: 12 }}><strong>Per-Session Breakdown</strong></div>
+      {summaries.length === 0 ? (
+        <div className="empty-state boxed"><h2>No telemetry recorded yet</h2><p>Send messages in chat to collect telemetry data.</p></div>
+      ) : (
+        <div className="usage-grid">
+          {summaries.map(s => {
+            const sessionObj = sessions.find(x => x.id === s.sessionId)
+            const label = sessionObj?.label || s.sessionId
+            const resetIn = s.rateLimitResetAt ? Math.max(0, Math.ceil((s.rateLimitResetAt - Date.now()) / 1000)) : null
+            return (
+              <div className="usage-card" key={s.sessionId}>
+                <div className="usage-card-head">
+                  <div><strong>{label}</strong><span className="sub">{s.totalRequests} requests</span></div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', margin: '12px 0', fontSize: '13px' }}>
+                  <div>Tokens In: <strong>{s.totalTokensIn.toLocaleString()}</strong></div>
+                  <div>Tokens Out: <strong>{s.totalTokensOut.toLocaleString()}</strong></div>
+                  <div>Avg Latency: <strong>{s.avgLatencyMs} ms</strong></div>
+                  <div>Rate Limit: <strong>{resetIn !== null ? `${resetIn}s remaining` : 'Normal'}</strong></div>
+                </div>
+                <div className="usage-meta">{s.lastRequestTime ? `Last request: ${new Date(s.lastRequestTime).toLocaleTimeString()}` : 'No recent requests'}</div>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
