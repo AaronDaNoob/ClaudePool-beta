@@ -15,6 +15,8 @@ export interface SessionMetricsSummary {
   avgLatencyMs: number
   lastRequestTime: number | null
   rateLimitResetAt: number | null
+  estimatedCostUsd: number
+  rateLimitSafetyStatus: 'Safe' | 'Warning' | 'Rate Limited'
 }
 
 export class TelemetryTracker {
@@ -63,6 +65,13 @@ export class TelemetryTracker {
       const resets = recs.map(r => r.rateLimitResetAt).filter((t): t is number => typeof t === 'number' && t > now)
       const rateLimitResetAt = resets.length > 0 ? Math.max(...resets) : null
 
+      const estimatedCostUsd = Number(((totalTokensIn * 0.000003) + (totalTokensOut * 0.000015)).toFixed(4))
+      const rateLimitSafetyStatus: 'Safe' | 'Warning' | 'Rate Limited' = rateLimitResetAt
+        ? 'Rate Limited'
+        : totalRequests > 40
+        ? 'Warning'
+        : 'Safe'
+
       summaries.push({
         sessionId: sId,
         totalRequests,
@@ -70,7 +79,9 @@ export class TelemetryTracker {
         totalTokensOut,
         avgLatencyMs,
         lastRequestTime,
-        rateLimitResetAt
+        rateLimitResetAt,
+        estimatedCostUsd,
+        rateLimitSafetyStatus
       })
     }
 

@@ -1,23 +1,58 @@
-# ClaudePool
+# ClaudePool Enterprise Desktop Workspace
 
-ClaudePool is a Windows-first Electron desktop workspace designed for organizing multiple independently authenticated Claude browser sessions. It provides a unified local interface for session management, conversation history, browser-tab discovery, explicit tab routing, usage visibility, and manual conversation migration.
+ClaudePool is a secure, Windows-first Electron desktop workspace engineered for organizing and orchestrating multiple independently authenticated Claude browser sessions. It provides unified session management, automated CDP-based browser tab discovery, explicit tab routing, offline message queuing with exponential backoff retry sync, multi-tenant state encryption at rest (AES-256-GCM), and a comprehensive real-time telemetry dashboard.
 
-ClaudePool stores workspace metadata and conversation history locally. Browser authentication remains inside each browser profile.
+---
 
-## Features
+## Architecture Overview
 
-- **Session Management**: Register, label, and manage independently authenticated Claude browser sessions.
-- **Local History Search**: Search and inspect local conversation histories and metadata across sessions.
-- **Explicit Tab Routing**: Direct messages and tasks to specific browser tabs with full visibility.
-- **Conversation Migration**: Manually migrate conversation threads between session profiles safely.
+```
+┌────────────────────────────────────────────────────────┐
+│                   ClaudePool UI (React)                │
+│    Chat | Sessions | Routing | Usage | Telemetry       │
+└───────────────┬────────────────────────┬───────────────┘
+                │ IPC (Validated)        │ Context Isolation
+┌───────────────▼────────────────────────▼───────────────┐
+│              Electron Main Process                     │
+│    Secure Store (AES-256-GCM) │ WebSocket Queue        │
+└───────────────┬────────────────────────────────────────┘
+                │ CDP / Chrome DevTools Protocol
+┌───────────────▼────────────────────────────────────────┐
+│         Isolated Browser Profiles (Chrome/Edge)        │
+│          Authenticated Claude AI Sessions              │
+└────────────────────────────────────────────────────────┘
+```
 
-## Tech Stack
+---
 
-- **Framework**: Electron, TypeScript, React.
-- **Styling**: Tailwind CSS.
-- **Storage**: Local SQLite / JSON workspace metadata.
+## Key Enterprise Features
 
-## Installation and Setup
+1. **Multi-Tenant State Encryption at Rest**:
+   - Workspace metadata and session states are securely encrypted using **AES-256-GCM** with tenant-specific scrypt key derivation.
+   - Fail-closed security architecture: corrupted or unauthorized state files trigger automated quarantine backups rather than leaking raw plaintext or envelopes.
+
+2. **Background WebSocket Message Queue & Retry Sync**:
+   - Offline-resilient message dispatching with automated exponential backoff and randomized jitter to prevent thundering herd issues during reconnection.
+
+3. **Real-Time Telemetry & Cost Dashboard**:
+   - Live tracking of prompt tokens, completion tokens, request latency, estimated USD expenditure, and rate-limit safety status.
+
+4. **Explicit Tab Routing & Discovery**:
+   - Automatic discovery of open Chrome/Edge browser tabs via debugging ports, allowing granular message targeting per session profile.
+
+5. **Visual Regression Testing Suite**:
+   - Automated Vitest test suites verifying structural DOM schemas, session card UI invariants, and telemetry metrics formatting.
+
+---
+
+## Security Model
+
+- **Context Isolation & Sandbox**: Enabled across all renderer windows with strict IPC message validation schemas.
+- **Credential Isolation**: Authentication tokens remain entirely within each browser profile; ClaudePool never stores passwords or raw OAuth tokens.
+
+---
+
+## Installation and Development
 
 ```bash
 # Clone the repository
@@ -27,6 +62,10 @@ cd ClaudePool-beta-repo
 # Install dependencies
 npm install
 
-# Run in development mode
-npm run dev
+# Run unit and visual regression tests
+npm test
+
+# Run type check and production build
+npm run typecheck
+npm run build
 ```

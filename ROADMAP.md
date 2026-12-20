@@ -7,6 +7,7 @@
 - [x] Multi-tenant session state encryption at rest
 - [x] Background WebSocket message queue with automated retry sync
 - [x] Telemetry dashboard for token usage and rate limit tracking
+- [x] Automated visual regression testing suite for session card UI
 
 ## Next-Gen Priorities
-- [ ] Automated visual regression testing suite for session card UI
+- [ ] Distributed multi-node workspace synchronization

@@ -1053,6 +1053,7 @@ function TelemetryView({ sessions }: { sessions: Session[] }) {
   const summaries = globalTelemetry.getSummary()
   const totalIn = summaries.reduce((acc, s) => acc + s.totalTokensIn, 0)
   const totalOut = summaries.reduce((acc, s) => acc + s.totalTokensOut, 0)
+  const totalCost = summaries.reduce((acc, s) => acc + s.estimatedCostUsd, 0)
   const avgLatency = summaries.length > 0 ? Math.round(summaries.reduce((acc, s) => acc + s.avgLatencyMs, 0) / summaries.length) : 0
 
   return (
@@ -1060,12 +1061,12 @@ function TelemetryView({ sessions }: { sessions: Session[] }) {
       <div className="page-heading">
         <div>
           <h1>Telemetry & Rate Limits</h1>
-          <p>Real-time tracking of token consumption, request latency, and rate-limit windows across active sessions.</p>
+          <p>Real-time tracking of token consumption, cost estimation, request latency, and rate-limit safety windows across active sessions.</p>
         </div>
         <button className="secondary-btn" onClick={() => { globalTelemetry.clear(); setRefreshKey(k => k + 1) }}>Clear Metrics</button>
       </div>
 
-      <div className="usage-grid" style={{ marginBottom: 24 }}>
+      <div className="usage-grid" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(4, 1fr)' }}>
         <div className="usage-card">
           <div className="usage-card-head"><div><strong>Total Tokens In</strong><span className="sub">Prompt tokens</span></div></div>
           <div className="usage-value">{totalIn.toLocaleString()}</div>
@@ -1073,6 +1074,10 @@ function TelemetryView({ sessions }: { sessions: Session[] }) {
         <div className="usage-card">
           <div className="usage-card-head"><div><strong>Total Tokens Out</strong><span className="sub">Completion tokens</span></div></div>
           <div className="usage-value">{totalOut.toLocaleString()}</div>
+        </div>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Estimated Cost</strong><span className="sub">USD expenditure</span></div></div>
+          <div className="usage-value">${totalCost.toFixed(4)}</div>
         </div>
         <div className="usage-card">
           <div className="usage-card-head"><div><strong>Average Latency</strong><span className="sub">Response timing</span></div></div>
@@ -1088,17 +1093,16 @@ function TelemetryView({ sessions }: { sessions: Session[] }) {
           {summaries.map(s => {
             const sessionObj = sessions.find(x => x.id === s.sessionId)
             const label = sessionObj?.label || s.sessionId
-            const resetIn = s.rateLimitResetAt ? Math.max(0, Math.ceil((s.rateLimitResetAt - Date.now()) / 1000)) : null
             return (
               <div className="usage-card" key={s.sessionId}>
                 <div className="usage-card-head">
-                  <div><strong>{label}</strong><span className="sub">{s.totalRequests} requests</span></div>
+                  <div><strong>{label}</strong><span className="sub">{s.totalRequests} requests · Status: <span style={{ color: s.rateLimitSafetyStatus === 'Safe' ? '#62c7a7' : '#e0b05c' }}>{s.rateLimitSafetyStatus}</span></span></div>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', margin: '12px 0', fontSize: '13px' }}>
                   <div>Tokens In: <strong>{s.totalTokensIn.toLocaleString()}</strong></div>
                   <div>Tokens Out: <strong>{s.totalTokensOut.toLocaleString()}</strong></div>
+                  <div>Cost: <strong>${s.estimatedCostUsd.toFixed(4)}</strong></div>
                   <div>Avg Latency: <strong>{s.avgLatencyMs} ms</strong></div>
-                  <div>Rate Limit: <strong>{resetIn !== null ? `${resetIn}s remaining` : 'Normal'}</strong></div>
                 </div>
                 <div className="usage-meta">{s.lastRequestTime ? `Last request: ${new Date(s.lastRequestTime).toLocaleTimeString()}` : 'No recent requests'}</div>
               </div>
