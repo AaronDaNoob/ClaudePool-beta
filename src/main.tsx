@@ -11,6 +11,9 @@ import rehypeHighlight from 'rehype-highlight'
 import 'highlight.js/styles/github-dark.css'
 import './polish.css'
 import { globalTelemetry } from './telemetry/metrics.js'
+import { globalAnalytics } from './analytics/events.js'
+import { globalProfiler } from './profiler/perf.js'
+import { globalRBAC } from './security/rbac.js'
 
 /* ───────────────────────── types ───────────────────────── */
 
@@ -382,6 +385,10 @@ function App() {
   }
 
   const selectSession = (id: string, goChat = true) => {
+    if (!globalRBAC.canAccessSession('local-user', id)) {
+      toast(`Access denied to session ${id}`)
+      return
+    }
     if (replyTimer.current) { clearTimeout(replyTimer.current); replyTimer.current = null; setGenerating(false) }
     setActiveId(id)
     setActiveConversationIds(current => ({ ...current, [id]: null }))
@@ -438,6 +445,7 @@ function App() {
     patchSession(id, { active: 'Just now' })
     setGenerating(true)
     const reply = (content: string) => setMessages(m => ({ ...m, [targetKey]: [...(m[targetKey] ?? []), { role: 'assistant', time: nowTime(), content }] }))
+    globalProfiler.mark('message-send-start')
     try {
 const tabKey = active.sendTab || active.tabIds?.[0]
       const receiveKey = active.receiveTab || tabKey
@@ -459,16 +467,30 @@ const tabKey = active.sendTab || active.tabIds?.[0]
           }
           if (finalResponse) {
             reply(finalResponse)
+            const duration = globalProfiler.measure('message-send', 'message-send-start')
             globalTelemetry.record({
               sessionId: active.id,
               tokensIn: Math.round(text.length / 4),
               tokensOut: Math.round(finalResponse.length / 4),
-              latencyMs: 320
+              latencyMs: duration
+            })
+            globalAnalytics.track({
+              sessionId: active.id,
+              action: 'message_send',
+              durationMs: duration,
+              success: true
             })
           }
           else toast('Sent, but no reply was captured from the selected Claude tab.')
         } else {
           const err = res?.error || 'Failed to deliver message to Claude tab.'
+          const duration = globalProfiler.measure('message-send', 'message-send-start')
+          globalAnalytics.track({
+            sessionId: active.id,
+            action: 'message_send',
+            durationMs: duration,
+            success: false
+          })
           toast(err); reply(`**Error:** ${err}`)
         }
       } else {
@@ -1055,18 +1077,19 @@ function TelemetryView({ sessions }: { sessions: Session[] }) {
   const totalOut = summaries.reduce((acc, s) => acc + s.totalTokensOut, 0)
   const totalCost = summaries.reduce((acc, s) => acc + s.estimatedCostUsd, 0)
   const avgLatency = summaries.length > 0 ? Math.round(summaries.reduce((acc, s) => acc + s.avgLatencyMs, 0) / summaries.length) : 0
+  const perfStats = globalProfiler.getStats('message-send')
 
   return (
     <div className="page" key={refreshKey}>
       <div className="page-heading">
         <div>
           <h1>Telemetry & Rate Limits</h1>
-          <p>Real-time tracking of token consumption, cost estimation, request latency, and rate-limit safety windows across active sessions.</p>
+          <p>Real-time tracking of token consumption, cost estimation, request latency, and performance profiling across active sessions.</p>
         </div>
-        <button className="secondary-btn" onClick={() => { globalTelemetry.clear(); setRefreshKey(k => k + 1) }}>Clear Metrics</button>
+        <button className="secondary-btn" onClick={() => { globalTelemetry.clear(); globalAnalytics.clear(); globalProfiler.clear(); setRefreshKey(k => k + 1) }}>Clear Metrics</button>
       </div>
 
-      <div className="usage-grid" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="usage-grid" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(5, 1fr)' }}>
         <div className="usage-card">
           <div className="usage-card-head"><div><strong>Total Tokens In</strong><span className="sub">Prompt tokens</span></div></div>
           <div className="usage-value">{totalIn.toLocaleString()}</div>
@@ -1082,6 +1105,26 @@ function TelemetryView({ sessions }: { sessions: Session[] }) {
         <div className="usage-card">
           <div className="usage-card-head"><div><strong>Average Latency</strong><span className="sub">Response timing</span></div></div>
           <div className="usage-value">{avgLatency} ms</div>
+        </div>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>P95 Latency</strong><span className="sub">Performance (95th)</span></div></div>
+          <div className="usage-value">{globalAnalytics.getMetrics().p95Latency} ms</div>
+        </div>
+      </div>
+
+      <div className="section-title" style={{ marginBottom: 12 }}><strong>Profiler Measurements</strong></div>
+      <div className="usage-grid" style={{ marginBottom: 24 }}>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Request Count</strong><span className="sub">Total lifecycle events</span></div></div>
+          <div className="usage-value">{perfStats.count}</div>
+        </div>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Avg Exec Time</strong><span className="sub">Module latency</span></div></div>
+          <div className="usage-value">{perfStats.avg} ms</div>
+        </div>
+        <div className="usage-card">
+          <div className="usage-card-head"><div><strong>Max Exec Time</strong><span className="sub">Slowest path</span></div></div>
+          <div className="usage-value">{perfStats.max} ms</div>
         </div>
       </div>
 
