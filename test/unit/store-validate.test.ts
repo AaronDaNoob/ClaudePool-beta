@@ -67,6 +67,18 @@ describe('Store', () => {
     expect(loaded).toEqual({ tenantData: 'secret-workspace-tokens' })
   })
 
+  it('fails closed when decrypting encrypted state with wrong secret', async () => {
+    const store1 = createStore(tmpDir, { secret: 'secret-a' })
+    await store1.save({ secure: 'data' })
+    await store1.flush()
+
+    const store2 = createStore(tmpDir, { secret: 'secret-b' })
+    const loaded = await store2.load()
+    expect(loaded).toBeNull()
+    const files = await fs.readdir(tmpDir)
+    expect(files.some(f => f.includes('corrupt'))).toBe(true)
+  })
+
   it('recovers from corrupt state file', async () => {
     const stateFile = path.join(tmpDir, 'state.json')
     await fs.writeFile(stateFile, 'INVALID JSON{{{', 'utf8')

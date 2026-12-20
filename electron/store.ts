@@ -59,12 +59,7 @@ export function createStore(userDataDir: string, options?: StoreOptions): StoreI
         return null
       }
       const raw = await fs.readFile(stateFilePath, 'utf8')
-      let parsed: any
-      try {
-        parsed = decryptPayload(raw, secret)
-      } catch {
-        parsed = JSON.parse(raw)
-      }
+      const parsed = decryptPayload(raw, secret)
       if (parsed && typeof parsed === 'object' && 'state' in parsed) {
         return parsed.state
       }
